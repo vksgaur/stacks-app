@@ -1,0 +1,2836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stacks — Personal PDF Archive</title>
+  <!-- Editorial Serif & Clean UI Fonts with graceful system fallbacks -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet" />
+  <!-- PDF.js from cdnjs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS & THEME VARIABLES
+       ===================================================================== */
+    :root {
+      --bg-page: #FAF8F4;
+      --bg-sidebar: #F3EFE7;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F2EEE6;
+      --bg-hover: #EAE4D8;
+      --border: #E6E1D8;
+      --border-strong: #D4CEC2;
+      --ink: #1C1B19;
+      --muted: #6B665E;
+      --accent: #8B3A2B;
+      --accent-hover: #722E21;
+      --accent-soft: rgba(139, 58, 43, 0.1);
+      --danger: #B91C1C;
+      --danger-soft: rgba(185, 28, 28, 0.1);
+      --success: #2D6A4F;
+      --success-soft: rgba(45, 106, 79, 0.12);
+      --amber: #B45309;
+      --amber-soft: rgba(180, 83, 9, 0.12);
+      --shadow-sm: 0 1px 2px rgba(28, 27, 25, 0.04);
+      --shadow-md: 0 6px 20px rgba(28, 27, 25, 0.07), 0 1px 3px rgba(28, 27, 25, 0.04);
+      --shadow-lg: 0 20px 50px rgba(28, 27, 25, 0.18);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    html.dark {
+      --bg-page: #151412;
+      --bg-sidebar: #1B1917;
+      --bg-card: #22201D;
+      --bg-subtle: #2A2723;
+      --bg-hover: #34302B;
+      --border: #33302B;
+      --border-strong: #47423B;
+      --ink: #EDE8DF;
+      --muted: #9E978B;
+      --accent: #C86450;
+      --accent-hover: #DA7864;
+      --accent-soft: rgba(200, 100, 80, 0.16);
+      --danger: #F87171;
+      --danger-soft: rgba(248, 113, 113, 0.15);
+      --success: #6EE7B7;
+      --success-soft: rgba(110, 231, 183, 0.14);
+      --amber: #FBBF24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    /* =====================================================================
+       2. RESET & BASE STYLES
+       ===================================================================== */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body {
+      background: var(--bg-page);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    h1, h2, h3, h4 { margin: 0; font-family: var(--font-serif); font-weight: 600; }
+    p { margin: 0; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .hidden { display: none !important; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+    /* =====================================================================
+       3. APP SHELL & SIDEBAR
+       ===================================================================== */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    .sidebar-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.42);
+      z-index: 35;
+      backdrop-filter: blur(2px);
+    }
+
+    .sidebar {
+      width: 272px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      transition: transform 0.22s ease;
+    }
+
+    .sidebar-header {
+      padding: 20px 18px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.01em;
+    }
+
+    .sidebar-cta {
+      padding: 14px 16px 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: var(--shadow-sm);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--bg-subtle); }
+    .btn-ghost {
+      color: var(--muted);
+      padding: 6px 8px;
+    }
+    .btn-ghost:hover:not(:disabled) { color: var(--ink); background: var(--bg-hover); }
+    .btn-danger {
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .btn-danger:hover:not(:disabled) { opacity: 0.85; }
+    .btn-full { width: 100%; }
+
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 12px 18px;
+    }
+    .nav-section { margin-bottom: 18px; }
+    .nav-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 6px;
+    }
+    .nav-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      color: var(--ink);
+      text-align: left;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .nav-item:hover { background: var(--bg-hover); }
+    .nav-item.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .nav-item-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .nav-count { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+    .nav-item.active .nav-count { color: var(--accent); }
+
+    .tag-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 2px 8px;
+    }
+    .tag-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      transition: all 0.14s ease;
+    }
+    .tag-pill:hover { border-color: var(--accent); color: var(--ink); }
+    .tag-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-sidebar);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .storage-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .storage-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .storage-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .sync-row { display: flex; gap: 6px; align-items: center; }
+    .sync-pill {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 500;
+      text-align: left;
+    }
+    .sync-pill:hover { border-color: var(--accent); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .dot-local { background: var(--success); }
+    .dot-github { background: var(--accent); }
+
+    /* =====================================================================
+       4. MAIN AREA & TOPBAR
+       ===================================================================== */
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(250, 248, 244, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+    }
+    html.dark .topbar { background: rgba(21, 20, 18, 0.9); }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .mobile-menu-btn { display: none; }
+
+    .search-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 200px;
+    }
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .input, .select, .textarea {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      font-size: 13px;
+      color: var(--ink);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .search-input {
+      padding-left: 36px;
+      padding-right: 48px;
+      border-radius: 10px;
+    }
+    .search-clear {
+      position: absolute;
+      right: 32px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      padding: 2px 5px;
+    }
+    .search-kbd {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 11px;
+      font-family: monospace;
+      color: var(--muted);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 6px;
+      pointer-events: none;
+    }
+
+    .view-toggle {
+      display: inline-flex;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+    .view-btn {
+      padding: 5px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+    }
+    .view-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .content {
+      flex: 1;
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .content-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .content-title { font-size: 28px; line-height: 1.15; letter-spacing: -0.015em; }
+    .content-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .content-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    /* =====================================================================
+       5. LIBRARY GRID & TABLE VIEWS
+       ===================================================================== */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+      gap: 20px;
+    }
+
+    .doc-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .doc-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+      border-color: var(--accent);
+    }
+
+    .doc-cover {
+      height: 185px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .doc-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top;
+      display: block;
+    }
+    .doc-cover-fallback {
+      padding: 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .doc-cover-fallback span {
+      font-family: var(--font-serif);
+      font-size: 14px;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .cover-badge {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #1C1B19;
+      border: 1px solid rgba(28, 27, 25, 0.12);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 10px;
+      font-weight: 600;
+      backdrop-filter: blur(4px);
+    }
+    html.dark .cover-badge {
+      background: rgba(26, 25, 23, 0.9);
+      color: #EDE8DF;
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    .fav-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--muted);
+      border: 1px solid rgba(28, 27, 25, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      transition: transform 0.15s ease;
+    }
+    html.dark .fav-btn { background: rgba(26, 25, 23, 0.88); border-color: rgba(255, 255, 255, 0.12); }
+    .fav-btn:hover { transform: scale(1.1); }
+    .fav-btn.is-fav { color: #D97706; }
+
+    .card-progress-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(0, 0, 0, 0.08);
+    }
+    .card-progress-fill {
+      height: 100%;
+      background: var(--accent);
+    }
+
+    .doc-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .doc-title {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .doc-card:hover .doc-title { color: var(--accent); }
+    .doc-author { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .search-snippet {
+      margin-top: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      font-size: 11px;
+      color: var(--ink);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .search-snippet mark {
+      background: rgba(139, 58, 43, 0.25);
+      color: inherit;
+      font-weight: 600;
+      border-radius: 2px;
+      padding: 0 2px;
+    }
+
+    .doc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+    .mini-tag {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .doc-meta-foot {
+      margin-top: auto;
+      padding-top: 10px;
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .status-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .status-unread { background: var(--bg-subtle); color: var(--muted); }
+    .status-reading { background: var(--amber-soft); color: var(--amber); }
+    .status-finished { background: var(--success-soft); color: var(--success); }
+
+    /* Table / List View */
+    .table-wrap {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow-x: auto;
+    }
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    .doc-table th {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+    }
+    .doc-table td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-size: 13px;
+    }
+    .doc-table tr:last-child td { border-bottom: none; }
+    .doc-table tbody tr { cursor: pointer; transition: background-color 0.12s ease; }
+    .doc-table tbody tr:hover { background: var(--bg-subtle); }
+    .list-thumb {
+      width: 34px;
+      height: 44px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 10px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .list-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+    /* Empty State */
+    .empty-state {
+      text-align: center;
+      padding: 64px 20px;
+      max-width: 420px;
+      margin: 0 auto;
+    }
+    .empty-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 16px;
+      color: var(--muted);
+    }
+
+    /* Global Drag & Drop Overlay */
+    .global-drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(139, 58, 43, 0.12);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      pointer-events: none;
+    }
+    .global-drop-box {
+      background: var(--bg-card);
+      border: 2px dashed var(--accent);
+      border-radius: 20px;
+      padding: 40px 56px;
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+    }
+
+    /* =====================================================================
+       6. MODALS & OVERLAYS
+       ===================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 14, 12, 0.55);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 620px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-sm { max-width: 420px; }
+    .modal-header {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal-body {
+      padding: 20px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .modal-footer {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+    .dropzone {
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 28px 20px;
+      text-align: center;
+      background: var(--bg-subtle);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .staged-item {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .info-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .info-box strong { color: var(--ink); }
+    .info-box code {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11px;
+      color: var(--ink);
+    }
+
+    .mode-card {
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    .mode-card.active {
+      border: 2px solid var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* =====================================================================
+       7. FULL-SCREEN PDF READER & NOTES WORKSPACE
+       ===================================================================== */
+    .reader-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: var(--bg-page);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .reader-bar {
+      height: 56px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .reader-bar-left, .reader-bar-center, .reader-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .reader-title {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 600;
+      max-width: 260px;
+    }
+
+    .control-group {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+    .ctrl-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ctrl-btn:hover { background: var(--bg-card); }
+    .ctrl-btn.active { background: var(--accent); color: #fff; }
+    .page-input {
+      width: 44px;
+      text-align: center;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px 4px;
+      font-size: 12px;
+    }
+
+    .reader-workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .reader-canvas-pane {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px;
+      background: #E8E3D9;
+      transition: background-color 0.2s ease;
+    }
+    .reader-canvas-pane.theme-sepia { background: #E3D6BE; }
+    .reader-canvas-pane.theme-dark { background: #141312; }
+
+    #pdf-canvas {
+      border-radius: 4px;
+      box-shadow: 0 10px 34px rgba(0, 0, 0, 0.22);
+      background: #fff;
+      transition: filter 0.2s ease;
+    }
+    .reader-canvas-pane.theme-sepia #pdf-canvas {
+      filter: sepia(0.28) contrast(0.96) brightness(0.97);
+    }
+    .reader-canvas-pane.theme-dark #pdf-canvas {
+      filter: invert(0.88) hue-rotate(180deg) contrast(0.92);
+    }
+
+    .reader-side-pane {
+      width: 370px;
+      flex-shrink: 0;
+      border-left: 1px solid var(--border);
+      background: var(--bg-card);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .side-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      padding: 0 14px;
+      gap: 16px;
+    }
+    .side-tab {
+      padding: 11px 2px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+    }
+    .side-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .side-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .side-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .bookmark-item {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .bookmark-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+    }
+    .bookmark-page-btn {
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+    .bookmark-page-btn:hover { background: var(--accent); color: #fff; }
+
+    /* Spinner & Toast */
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid var(--border-strong);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      animation: toastIn 0.2s ease;
+    }
+    .toast.error { border-color: var(--danger); color: var(--danger); }
+    .toast.success { border-color: var(--success); }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =====================================================================
+       8. RESPONSIVE BREAKPOINTS
+       ===================================================================== */
+    @media (max-width: 960px) {
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        transform: translateX(-100%);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .mobile-menu-btn { display: inline-flex; }
+      .topbar { padding: 10px 14px; }
+      .content { padding: 16px; }
+      .reader-workspace { flex-direction: column; }
+      .reader-side-pane {
+        width: 100%;
+        height: 44vh;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      .reader-title { max-width: 140px; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Global Drag & Drop Overlay -->
+  <div id="global-drop-overlay" class="global-drop-overlay hidden">
+    <div class="global-drop-box">
+      <h3 style="font-size: 22px; margin-bottom: 6px;">Drop PDFs to add to Stacks</h3>
+      <p style="color: var(--muted); font-size: 13px;">Thumbnails and searchable text will be extracted automatically</p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" onclick="toggleSidebar(false)"></div>
+
+    <!-- Collapsible Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+              <path d="M8 7h8"/><path d="M8 11h5"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">Stacks</div>
+            <div class="brand-sub">Personal PDF Archive</div>
+          </div>
+        </div>
+        <button class="btn-ghost mobile-menu-btn" onclick="toggleSidebar(false)" aria-label="Close sidebar">✕</button>
+      </div>
+
+      <div class="sidebar-cta">
+        <button class="btn btn-primary btn-full" onclick="openUploadModal()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+          Upload PDFs
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <!-- Library Views -->
+        <div class="nav-section">
+          <div class="nav-section-head"><span class="nav-section-title">Library</span></div>
+          <ul id="nav-primary" class="nav-list"></ul>
+        </div>
+
+        <!-- Collections / Shelves -->
+        <div class="nav-section">
+          <div class="nav-section-head">
+            <span class="nav-section-title">Collections</span>
+            <button id="clear-col-btn" class="hidden" style="font-size:11px; color:var(--accent);" onclick="setFilter('collection', null)">Clear</button>
+          </div>
+          <ul id="nav-collections" class="nav-list"></ul>
+        </div>
+
+        <!-- Authors -->
+        <div class="nav-section">
+          <div class="nav-section-head">
+            <span class="nav-section-title">Authors</span>
+            <button id="clear-author-btn" class="hidden" style="font-size:11px; color:var(--accent);" onclick="setFilter('author', null)">Clear</button>
+          </div>
+          <ul id="nav-authors" class="nav-list"></ul>
+        </div>
+
+        <!-- Tags -->
+        <div class="nav-section">
+          <div class="nav-section-head">
+            <span class="nav-section-title">Tags</span>
+            <button id="clear-tag-btn" class="hidden" style="font-size:11px; color:var(--accent);" onclick="setFilter('tag', null)">Clear</button>
+          </div>
+          <div id="nav-tags" class="tag-cloud"></div>
+        </div>
+      </nav>
+
+      <!-- Storage Meter & Sync Footer -->
+      <div class="sidebar-footer">
+        <div>
+          <div class="storage-row">
+            <span>Storage Used</span>
+            <span id="storage-text" class="tabular">0.0 MB / 1,024 MB</span>
+          </div>
+          <div class="storage-track">
+            <div id="storage-fill" class="storage-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+        <div class="sync-row">
+          <button class="sync-pill" onclick="openSettingsModal()" title="Storage & GitHub Settings">
+            <span id="sync-dot" class="status-dot dot-local"></span>
+            <span id="sync-label" class="truncate">Local IndexedDB</span>
+          </button>
+          <button class="btn btn-secondary" style="padding: 6px 9px;" onclick="openSettingsModal()" aria-label="Settings" title="Settings">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <button class="btn btn-secondary mobile-menu-btn" style="padding:7px 9px;" onclick="toggleSidebar(true)" aria-label="Open menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+
+          <div class="search-wrap">
+            <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="search-input" class="input search-input" type="text" placeholder="Search titles, authors, tags, notes, or full PDF text..." oninput="handleSearch(this.value)" />
+            <button id="search-clear" class="search-clear hidden" onclick="clearSearch()" title="Clear search">✕</button>
+            <span class="search-kbd">/</span>
+          </div>
+
+          <select id="sort-select" class="select" style="width:auto;" onchange="handleSort(this.value)">
+            <option value="recent">Recently Added</option>
+            <option value="title">Title (A–Z)</option>
+            <option value="author">Author</option>
+            <option value="size">File Size</option>
+          </select>
+
+          <div class="view-toggle" role="group" aria-label="View mode">
+            <button id="view-grid-btn" class="view-btn" onclick="setViewMode('grid')" title="Cover Card Grid">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </button>
+            <button id="view-list-btn" class="view-btn" onclick="setViewMode('list')" title="Table List View">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+            </button>
+          </div>
+
+          <button class="btn btn-secondary" style="padding:7px 9px;" onclick="toggleAppTheme()" title="Toggle Light/Dark Theme" aria-label="Toggle theme">
+            <span id="theme-icon">☾</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="content-header">
+          <div>
+            <h1 id="active-heading" class="content-title">All Documents</h1>
+            <p id="active-sub" class="content-sub">0 documents</p>
+          </div>
+          <div class="content-actions">
+            <button id="sync-github-btn" class="btn btn-secondary hidden" onclick="syncFromGitHub()">↻ Sync GitHub</button>
+            <button id="clear-samples-btn" class="btn btn-secondary hidden" onclick="confirmClearSamples()">Clear Sample PDFs</button>
+          </div>
+        </div>
+
+        <div id="library-container"></div>
+
+        <div id="empty-state" class="empty-state hidden">
+          <div class="empty-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          </div>
+          <h3 style="font-size:20px; margin-bottom:6px;">No documents here</h3>
+          <p id="empty-msg" style="color:var(--muted); font-size:13px; margin-bottom:18px;">Drag and drop PDFs anywhere on this window, or click Upload PDFs to build your archive.</p>
+          <button class="btn btn-primary" onclick="openUploadModal()">Upload PDFs</button>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 1: UPLOAD PDFs
+       ===================================================================== -->
+  <div id="upload-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size:20px;">Upload PDFs</h3>
+          <p style="font-size:12px; color:var(--muted);">Auto-generates thumbnails, page counts, and full-text search index</p>
+        </div>
+        <button class="btn-ghost" onclick="closeUploadModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="upload-dropzone" class="dropzone" onclick="document.getElementById('pdf-file-input').click()">
+          <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" multiple class="hidden" onchange="handleFilesSelected(this.files)" />
+          <p style="font-weight:600; margin-bottom:4px;">Drop PDF files here, or <span style="color:var(--accent); text-decoration:underline;">browse</span></p>
+          <p style="font-size:12px; color:var(--muted);">Supports multiple PDFs at once • Best under 25 MB per file</p>
+        </div>
+
+        <div id="upload-processing" class="info-box hidden" style="display:flex; align-items:center; gap:12px;">
+          <div class="spinner" style="width:18px; height:18px; flex-shrink:0;"></div>
+          <span id="upload-processing-text">Inspecting PDF...</span>
+        </div>
+
+        <div id="staged-list" style="display:flex; flex-direction:column; gap:12px;"></div>
+      </div>
+      <div class="modal-footer">
+        <span id="upload-summary" style="font-size:12px; color:var(--muted);">No files selected</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary" onclick="closeUploadModal()">Cancel</button>
+          <button id="save-uploads-btn" class="btn btn-primary" disabled onclick="saveStagedUploads()">Save to Stacks</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 2: BUILT-IN PDF.JS READER & NOTES WORKSPACE
+       ===================================================================== -->
+  <div id="reader-overlay" class="reader-overlay hidden">
+    <div class="reader-bar">
+      <div class="reader-bar-left">
+        <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeReader()">← Library</button>
+        <span id="reader-title" class="reader-title truncate">Document</span>
+      </div>
+
+      <div class="reader-bar-center">
+        <div class="control-group">
+          <button class="ctrl-btn" onclick="readerPrevPage()" title="Previous Page (←)">‹</button>
+          <input id="reader-page-input" class="page-input tabular" type="number" min="1" value="1" onchange="readerJumpToPage(this.value)" />
+          <span style="font-size:12px; color:var(--muted); padding:0 4px;">/ <span id="reader-page-total">1</span></span>
+          <button class="ctrl-btn" onclick="readerNextPage()" title="Next Page (→)">›</button>
+        </div>
+
+        <div class="control-group">
+          <button class="ctrl-btn" onclick="readerZoom(-0.15)" title="Zoom Out">−</button>
+          <button id="reader-zoom-label" class="ctrl-btn" onclick="readerFitWidth()" title="Fit Width">Fit</button>
+          <button class="ctrl-btn" onclick="readerZoom(0.15)" title="Zoom In">+</button>
+        </div>
+
+        <div class="control-group" title="Reader Appearance">
+          <button id="rtheme-light" class="ctrl-btn active" onclick="setReaderTheme('light')">Paper</button>
+          <button id="rtheme-sepia" class="ctrl-btn" onclick="setReaderTheme('sepia')">Sepia</button>
+          <button id="rtheme-dark" class="ctrl-btn" onclick="setReaderTheme('dark')">Night</button>
+        </div>
+      </div>
+
+      <div class="reader-bar-right">
+        <button class="btn btn-secondary" style="padding:6px 10px;" onclick="readerDownload()" title="Download PDF">↓</button>
+        <button id="toggle-side-btn" class="btn btn-secondary" style="padding:6px 10px;" onclick="toggleReaderSide()">Notes</button>
+      </div>
+    </div>
+
+    <div class="reader-workspace">
+      <div id="reader-canvas-pane" class="reader-canvas-pane">
+        <div id="reader-loader" style="margin:auto; display:flex; flex-direction:column; align-items:center; gap:10px; color:var(--muted);">
+          <div class="spinner"></div>
+          <span style="font-size:13px;">Loading PDF...</span>
+        </div>
+        <canvas id="pdf-canvas" class="hidden"></canvas>
+      </div>
+
+      <aside id="reader-side-pane" class="reader-side-pane">
+        <div class="side-tabs">
+          <button id="tab-notes" class="side-tab active" onclick="switchReaderTab('notes')">Notes & Bookmarks</button>
+          <button id="tab-details" class="side-tab" onclick="switchReaderTab('details')">Details</button>
+        </div>
+
+        <!-- Tab 1: General Notes & Page Bookmarks -->
+        <div id="pane-notes" class="side-content">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+              <label class="field-label" style="margin:0;">General Notes</label>
+              <span id="notes-save-status" style="font-size:11px; color:var(--muted);">Auto-saves</span>
+            </div>
+            <textarea id="reader-notes-input" class="textarea" rows="6" placeholder="Write thoughts, summaries, or quotes..." oninput="scheduleNotesAutoSave()"></textarea>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:14px;">
+            <label class="field-label">Pin Note to Current Page (<span id="bookmark-cur-page">Page 1</span>)</label>
+            <div style="display:flex; gap:6px; margin-bottom:12px;">
+              <input id="bookmark-input" class="input" type="text" placeholder="Add a page-pinned note..." onkeydown="if(event.key==='Enter') addPageBookmark()" />
+              <button class="btn btn-primary" style="flex-shrink:0;" onclick="addPageBookmark()">Pin</button>
+            </div>
+            <div id="bookmarks-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Editable Metadata -->
+        <div id="pane-details" class="side-content hidden">
+          <div>
+            <label class="field-label">Title</label>
+            <input id="edit-title" class="input" type="text" />
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="field-label">Author</label>
+              <input id="edit-author" class="input" type="text" placeholder="e.g. Anton Chekhov" />
+            </div>
+            <div>
+              <label class="field-label">Collection</label>
+              <input id="edit-collection" class="input" list="collection-suggestions" placeholder="Short Stories" />
+              <datalist id="collection-suggestions">
+                <option value="Short Stories"></option>
+                <option value="Articles"></option>
+                <option value="Essays"></option>
+                <option value="Notes"></option>
+                <option value="Books"></option>
+              </datalist>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="field-label">Status</label>
+              <select id="edit-status" class="select">
+                <option value="Unread">Unread</option>
+                <option value="Reading">Reading</option>
+                <option value="Finished">Finished</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Favorite</label>
+              <button id="edit-fav-btn" class="btn btn-secondary btn-full" onclick="toggleReaderFav()">☆ Favorite</button>
+            </div>
+          </div>
+          <div>
+            <label class="field-label">Tags (comma separated)</label>
+            <input id="edit-tags" class="input" type="text" placeholder="russian-lit, classic, essay" />
+          </div>
+          <div>
+            <label class="field-label">Source URL (optional)</label>
+            <input id="edit-source" class="input" type="url" placeholder="https://..." />
+          </div>
+          <div style="display:flex; justify-content:flex-end;">
+            <button class="btn btn-primary" onclick="saveReaderDetails()">Save Details</button>
+          </div>
+        </div>
+
+        <div class="side-footer">
+          <span id="reader-progress-text" style="font-size:11px; color:var(--muted);" class="tabular">Page 1 of 1 (100%)</span>
+          <button class="btn btn-danger" style="padding:5px 10px; font-size:12px;" onclick="confirmDeleteCurrent()">Delete PDF</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 3: STORAGE & GITHUB PRIVATE REPO SETTINGS
+       ===================================================================== -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size:20px;">Storage & GitHub Sync</h3>
+          <p style="font-size:12px; color:var(--muted);">Switch between Local IndexedDB and a free Private GitHub Repository</p>
+        </div>
+        <button class="btn-ghost" onclick="closeSettingsModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-2">
+          <button id="mode-local-card" class="mode-card" onclick="selectSettingsMode('local')">
+            <div style="font-weight:600; font-size:14px;">Local Browser</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">IndexedDB • Instant & offline</div>
+          </button>
+          <button id="mode-github-card" class="mode-card" onclick="selectSettingsMode('github')">
+            <div style="font-weight:600; font-size:14px;">GitHub Private Repo</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">Free 1 GB • Sync anywhere</div>
+          </button>
+        </div>
+
+        <div id="local-mode-panel" class="info-box">
+          <strong>Local Mode Active:</strong> Your PDFs, thumbnails, and notes are stored privately inside this browser's IndexedDB (<code>stacks_archive_db</code>).
+        </div>
+
+        <div id="github-mode-panel" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="info-box">
+            <strong>Recommended Free Setup (Public App + Private PDFs):</strong><br/>
+            1. Host this single <code>index.html</code> file on a <strong>public</strong> GitHub Pages repo (e.g., <code>stacks-app</code>) so you can open it from any device.<br/>
+            2. Create a separate <strong>private</strong> repo (e.g., <code>my-pdf-vault</code>) to store your PDFs and <code>index.json</code>.<br/>
+            3. Generate a <strong>Fine-Grained Personal Access Token</strong> scoped only to <code>my-pdf-vault</code> with <em>Contents: Read &amp; Write</em> permission. Your token stays strictly in this browser's <code>localStorage</code>.
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label">GitHub Username / Owner</label>
+              <input id="gh-owner" class="input" type="text" placeholder="your-username" />
+            </div>
+            <div>
+              <label class="field-label">Private Repository Name</label>
+              <input id="gh-repo" class="input" type="text" placeholder="my-pdf-vault" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="field-label">Branch</label>
+              <input id="gh-branch" class="input" type="text" value="main" />
+            </div>
+            <div>
+              <label class="field-label">Fine-Grained PAT</label>
+              <input id="gh-token" class="input" type="password" placeholder="github_pat_..." />
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="gh-test-btn" class="btn btn-primary" style="flex:1;" onclick="testAndConnectGitHub()">Test Connection & Load</button>
+            <button id="gh-push-btn" class="btn btn-secondary" onclick="pushLocalToGitHub()">Push Local PDFs to GitHub</button>
+          </div>
+        </div>
+
+        <!-- Storage Meter & Backup -->
+        <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13px; font-weight:600;">Metadata Backup</div>
+            <div style="font-size:11px; color:var(--muted);">Export titles, tags, notes, bookmarks & extracted text</div>
+          </div>
+          <button class="btn btn-secondary" onclick="exportMetadataJSON()">Export Library Metadata (JSON)</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span id="settings-storage-summary" style="font-size:12px; color:var(--muted);" class="tabular">0.0 MB / 1,024 MB</span>
+        <button class="btn btn-secondary" onclick="closeSettingsModal()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 4: CONFIRMATION DIALOG
+       ===================================================================== -->
+  <div id="confirm-modal" class="modal-backdrop hidden" style="z-index:80;">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="confirm-title" style="font-size:18px;">Confirm</h3>
+        <button class="btn-ghost" onclick="closeConfirm()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-msg" style="font-size:13px; color:var(--muted);"></p>
+      </div>
+      <div class="modal-footer" style="justify-content:flex-end;">
+        <button class="btn btn-secondary" onclick="closeConfirm()">Cancel</button>
+        <button id="confirm-ok" class="btn btn-primary" style="background:var(--danger);">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION & GLOBAL STATE
+    // =========================================================================
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const GITHUB_LIMIT_BYTES = 1024 * 1024 * 1024; // 1,024 MB (1 GB)
+
+    const state = {
+      docs: [],
+      mode: localStorage.getItem('stacks_mode') || 'local',
+      gh: JSON.parse(localStorage.getItem('stacks_gh_config') || '{"owner":"","repo":"","branch":"main","token":""}'),
+      primaryFilter: 'all', // all | unread | reading | finished | favorites
+      collectionFilter: null,
+      authorFilter: null,
+      tagFilter: null,
+      searchQuery: '',
+      sortBy: 'recent',
+      viewMode: localStorage.getItem('stacks_view') || 'grid',
+      stagedUploads: [],
+      reader: {
+        doc: null,
+        pdfDoc: null,
+        blobUrl: null,
+        pageNum: 1,
+        scale: 1.15,
+        fitWidth: true,
+        rendering: false,
+        theme: localStorage.getItem('stacks_reader_theme') || 'light',
+        favorite: false,
+        saveTimer: null
+      }
+    };
+
+    // =========================================================================
+    // 2. UTF-8 & CHUNKED BASE64 UTILITIES (Unicode & Large PDF Safe)
+    // =========================================================================
+    function utf8ToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      return uint8ToBase64(bytes);
+    }
+
+    function base64ToUtf8(b64) {
+      const clean = b64.replace(/\s/g, '');
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    // Chunked Uint8Array -> base64 (avoids call stack overflow on 5MB–25MB PDFs)
+    function uint8ToBase64(bytes) {
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        const chunk = bytes.subarray(i, i + chunkSize);
+        let str = '';
+        for (let j = 0; j < chunk.length; j++) str += String.fromCharCode(chunk[j]);
+        binary += str;
+      }
+      return btoa(binary);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return '0 KB';
+      if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function jsStr(str) {
+      return escapeHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n'));
+    }
+
+    // =========================================================================
+    // 3. MINIMAL VALID PDF 1.4 GENERATOR (For Instant Working Samples)
+    // =========================================================================
+    function createMinimalPDF(title, author, lines) {
+      const esc = (s) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+      let stream = 'BT\n/F1 18 Tf\n56 745 Td\n(' + esc(title) + ') Tj\n';
+      stream += '/F1 11 Tf\n0 -24 Td\n(' + esc(author) + ') Tj\n';
+      stream += '0 -28 Td\n/F1 11 Tf\n16 TL\n';
+      lines.forEach((line) => { stream += '(' + esc(line) + ') Tj T*\n'; });
+      stream += 'ET';
+
+      const objects = [
+        '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+        '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+        '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+        '4 0 obj\n<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream\nendobj\n',
+        '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>\nendobj\n'
+      ];
+
+      let pdf = '%PDF-1.4\n';
+      const offsets = [0];
+      for (const obj of objects) { offsets.push(pdf.length); pdf += obj; }
+      const xref = pdf.length;
+      pdf += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+      for (let i = 1; i <= objects.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+      pdf += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+
+      const bytes = new Uint8Array(pdf.length);
+      for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    // =========================================================================
+    // 4. LOCAL INDEXEDDB ENGINE (stacks_archive_db)
+    // =========================================================================
+    const LocalDB = {
+      db: null,
+      open() {
+        return new Promise((resolve, reject) => {
+          if (this.db) return resolve(this.db);
+          const req = indexedDB.open('stacks_archive_db', 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('documents')) db.createObjectStore('documents', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs', { keyPath: 'id' });
+          };
+          req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async getAllDocs() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const req = db.transaction('documents', 'readonly').objectStore('documents').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async saveDoc(doc, arrayBuffer = null) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(['documents', 'blobs'], 'readwrite');
+          tx.objectStore('documents').put(doc);
+          if (arrayBuffer) tx.objectStore('blobs').put({ id: doc.id, data: arrayBuffer });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      async getBlob(id) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const req = db.transaction('blobs', 'readonly').objectStore('blobs').get(id);
+          req.onsuccess = () => resolve(req.result ? req.result.data : null);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async deleteDoc(id) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(['documents', 'blobs'], 'readwrite');
+          tx.objectStore('documents').delete(id);
+          tx.objectStore('blobs').delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+    };
+
+    async function seedSamplesIfNeeded() {
+      if (localStorage.getItem('stacks_samples_cleared') === '1') return;
+      const existing = await LocalDB.getAllDocs();
+      if (existing.length > 0) return;
+
+      const samples = [
+        {
+          id: 'sample-chekhov',
+          title: 'The Lady with the Dog',
+          author: 'Anton Chekhov (Чехов)',
+          collection: 'Short Stories',
+          status: 'Reading',
+          favorite: true,
+          tags: ['Sample', 'Russian Lit', 'Classic'],
+          sourceUrl: '',
+          notes: 'Chekhov captures quiet human longing with remarkable restraint. Notice how the sea at Yalta mirrors Gurov\'s change of heart.',
+          bookmarks: [{ id: 'bm-1', page: 1, text: 'Opening scene on the Yalta sea-front.' }],
+          lastPage: 1,
+          progressPct: 100,
+          addedAt: Date.now() - 300000,
+          lines: [
+            'It was said that a new person had appeared on the sea-front: a lady with a little dog.',
+            'Dmitri Dmitritch Gurov, who had by then been a fortnight at Yalta, and so was fairly at',
+            'home there, had begun to take an interest in new arrivals.',
+            '',
+            'Sitting in Vernet\'s pavilion, he saw, walking on the sea-front, a fair-haired young lady',
+            'of medium height, wearing a beret; a white Pomeranian dog was running behind her.',
+            '',
+            'This is a sample PDF generated inside Stacks so you can immediately test the PDF.js',
+            'reader, Sepia/Night modes, full-text search, and page-pinned bookmarks.'
+          ]
+        },
+        {
+          id: 'sample-essay',
+          title: 'On Keeping a Personal Archive',
+          author: 'Michel de Montaigne (Style)',
+          collection: 'Essays',
+          status: 'Finished',
+          favorite: false,
+          tags: ['Sample', 'Essays', 'Reading'],
+          sourceUrl: '',
+          notes: 'Good reminder to save important long-form essays as PDFs so they stay readable offline.',
+          bookmarks: [],
+          lastPage: 1,
+          progressPct: 100,
+          addedAt: Date.now() - 200000,
+          lines: [
+            'A personal library is not merely a shelf of files; it is a quiet conversation with the',
+            'minds that shaped your thinking. Web pages vanish, links rot, and subscriptions change.',
+            '',
+            'Printing an article to PDF preserves its typography and permanence. Try searching for',
+            'the word "permanence" in the search bar to see instant full-text snippet matching.'
+          ]
+        },
+        {
+          id: 'sample-article',
+          title: 'Designing Calm Digital Tools',
+          author: 'Saved Web Article',
+          collection: 'Articles',
+          status: 'Unread',
+          favorite: false,
+          tags: ['Sample', 'Design', 'Tools'],
+          sourceUrl: 'https://example.com/calm-tools',
+          notes: '',
+          bookmarks: [],
+          lastPage: 1,
+          progressPct: 0,
+          addedAt: Date.now() - 100000,
+          lines: [
+            'Software for reading and thinking should feel like paper, ink, and quiet light.',
+            'Stacks runs locally in your browser via IndexedDB, and can optionally sync with a',
+            'free private GitHub repository (up to 1 GB) with zero monthly fees.',
+            '',
+            'Use the "Clear Sample PDFs" button above whenever you are ready to remove these samples.'
+          ]
+        }
+      ];
+
+      for (const s of samples) {
+        const buffer = createMinimalPDF(s.title, s.author, s.lines);
+        const doc = {
+          id: s.id,
+          title: s.title,
+          author: s.author,
+          collection: s.collection,
+          status: s.status,
+          favorite: s.favorite,
+          tags: s.tags,
+          sourceUrl: s.sourceUrl,
+          notes: s.notes,
+          bookmarks: s.bookmarks,
+          lastPage: s.lastPage,
+          progressPct: s.progressPct,
+          addedAt: s.addedAt,
+          pageCount: 1,
+          size: buffer.byteLength,
+          path: `pdfs/${s.id}.pdf`,
+          extractedText: s.lines.join(' '),
+          thumbnail: null,
+          isSample: true
+        };
+        await LocalDB.saveDoc(doc, buffer);
+      }
+    }
+
+    // =========================================================================
+    // 5. GITHUB PRIVATE REPO API ENGINE
+    // =========================================================================
+    const GitHubAPI = {
+      headers(extra = {}) {
+        return {
+          'Authorization': `Bearer ${state.gh.token}`,
+          'Accept': 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...extra
+        };
+      },
+      base() {
+        return `https://api.github.com/repos/${encodeURIComponent(state.gh.owner)}/${encodeURIComponent(state.gh.repo)}`;
+      },
+      async getIndexMeta() {
+        const branch = state.gh.branch || 'main';
+        const res = await fetch(`${this.base()}/contents/index.json?ref=${encodeURIComponent(branch)}`, {
+          headers: this.headers(),
+          cache: 'no-store'
+        });
+        if (res.status === 404) return { sha: null, docs: [] };
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || `GitHub API error (${res.status})`);
+        }
+        const data = await res.json();
+        const parsed = JSON.parse(base64ToUtf8(data.content));
+        return { sha: data.sha, docs: Array.isArray(parsed) ? parsed : [] };
+      },
+      async fetchIndex() {
+        const { docs } = await this.getIndexMeta();
+        return docs;
+      },
+      // Always fetches latest SHA before updating index.json to prevent 409 conflicts
+      async saveIndex(docs, message = 'Update Stacks library index') {
+        const branch = state.gh.branch || 'main';
+        const { sha } = await this.getIndexMeta();
+        const body = {
+          message,
+          content: utf8ToBase64(JSON.stringify(docs, null, 2)),
+          branch
+        };
+        if (sha) body.sha = sha;
+
+        const res = await fetch(`${this.base()}/contents/index.json`, {
+          method: 'PUT',
+          headers: this.headers({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || `Failed to save index.json (${res.status})`);
+        }
+      },
+      async uploadPdf(path, arrayBuffer, message = 'Add PDF to Stacks') {
+        const branch = state.gh.branch || 'main';
+        // Check if file already exists to include sha if overwriting
+        let existingSha = null;
+        const check = await fetch(`${this.base()}/contents/${path}?ref=${encodeURIComponent(branch)}`, {
+          headers: this.headers()
+        });
+        if (check.ok) {
+          const meta = await check.json();
+          existingSha = meta.sha;
+        }
+
+        const contentB64 = uint8ToBase64(new Uint8Array(arrayBuffer));
+        const body = { message, content: contentB64, branch };
+        if (existingSha) body.sha = existingSha;
+
+        const res = await fetch(`${this.base()}/contents/${path}`, {
+          method: 'PUT',
+          headers: this.headers({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || `Failed to upload PDF (${res.status})`);
+        }
+      },
+      // Raw binary fetch (>1 MB safe) with Git Blobs API fallback
+      async fetchPdfBuffer(path) {
+        const branch = state.gh.branch || 'main';
+        const rawRes = await fetch(`${this.base()}/contents/${path}?ref=${encodeURIComponent(branch)}`, {
+          headers: this.headers({ 'Accept': 'application/vnd.github.v3.raw' }),
+          cache: 'no-store'
+        });
+        if (rawRes.ok) return await rawRes.arrayBuffer();
+
+        // Fallback to Git Blobs API via file metadata SHA
+        const metaRes = await fetch(`${this.base()}/contents/${path}?ref=${encodeURIComponent(branch)}`, {
+          headers: this.headers(),
+          cache: 'no-store'
+        });
+        if (!metaRes.ok) throw new Error(`Failed to fetch PDF (${metaRes.status})`);
+        const meta = await metaRes.json();
+        const blobRes = await fetch(`${this.base()}/git/blobs/${meta.sha}`, {
+          headers: this.headers({ 'Accept': 'application/vnd.github.v3.raw' }),
+          cache: 'no-store'
+        });
+        if (!blobRes.ok) throw new Error(`Failed to fetch PDF blob (${blobRes.status})`);
+        return await blobRes.arrayBuffer();
+      },
+      async deletePdf(path, message = 'Delete PDF from Stacks') {
+        const branch = state.gh.branch || 'main';
+        const metaRes = await fetch(`${this.base()}/contents/${path}?ref=${encodeURIComponent(branch)}`, {
+          headers: this.headers()
+        });
+        if (metaRes.status === 404) return;
+        if (!metaRes.ok) throw new Error(`Could not find PDF to delete (${metaRes.status})`);
+        const meta = await metaRes.json();
+        const delRes = await fetch(`${this.base()}/contents/${path}`, {
+          method: 'DELETE',
+          headers: this.headers({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ message, sha: meta.sha, branch })
+        });
+        if (!delRes.ok) throw new Error(`Failed to delete PDF (${delRes.status})`);
+      }
+    };
+
+    // =========================================================================
+    // 6. PDF.JS INSPECTION (Thumbnail, Page Count, Searchable Text)
+    // =========================================================================
+    async function inspectPdfFile(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const item = {
+        file,
+        arrayBuffer,
+        title: file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '),
+        author: '',
+        collection: 'Articles',
+        tags: '',
+        sourceUrl: '',
+        pageCount: 1,
+        size: file.size,
+        thumbnail: null,
+        extractedText: ''
+      };
+
+      if (!window.pdfjsLib) return item;
+      try {
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+        item.pageCount = pdf.numPages;
+
+        try {
+          const meta = await pdf.getMetadata();
+          if (meta?.info?.Title && meta.info.Title.trim().length > 2) item.title = meta.info.Title.trim();
+          if (meta?.info?.Author && meta.info.Author.trim().length > 1) item.author = meta.info.Author.trim();
+        } catch (_) {}
+
+        // Render page 1 thumbnail
+        try {
+          const page1 = await pdf.getPage(1);
+          const unscaled = page1.getViewport({ scale: 1 });
+          const scale = Math.min(240 / unscaled.width, 1);
+          const vp = page1.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(vp.width);
+          canvas.height = Math.round(vp.height);
+          await page1.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          item.thumbnail = canvas.toDataURL('image/jpeg', 0.62);
+        } catch (_) {}
+
+        // Extract searchable text (up to first 15 pages / 8,000 chars)
+        let text = '';
+        const limit = Math.min(pdf.numPages, 15);
+        for (let p = 1; p <= limit; p++) {
+          if (text.length >= 8000) break;
+          const page = await pdf.getPage(p);
+          const tc = await page.getTextContent();
+          text += tc.items.map((i) => i.str).join(' ') + ' ';
+        }
+        item.extractedText = text.replace(/\s+/g, ' ').trim().slice(0, 8000);
+      } catch (err) {
+        console.warn('PDF inspection warning:', err);
+      }
+      return item;
+    }
+
+    // =========================================================================
+    // 7. LIBRARY LOADING, FILTERING & RENDERING
+    // =========================================================================
+    async function loadLibrary() {
+      updateSyncUI();
+      try {
+        if (state.mode === 'github' && state.gh.owner && state.gh.repo && state.gh.token) {
+          state.docs = await GitHubAPI.fetchIndex();
+        } else {
+          state.mode = 'local';
+          await seedSamplesIfNeeded();
+          state.docs = await LocalDB.getAllDocs();
+        }
+      } catch (err) {
+        showToast('Could not load library: ' + err.message, 'error');
+        state.docs = [];
+      }
+      renderAll();
+    }
+
+    async function syncFromGitHub() {
+      if (state.mode !== 'github') return;
+      showToast('Syncing with GitHub...', 'info');
+      await loadLibrary();
+      showToast('Library synced', 'success');
+    }
+
+    function buildSnippet(text, query) {
+      if (!text || !query) return null;
+      const lower = text.toLowerCase();
+      const idx = lower.indexOf(query);
+      if (idx === -1) return null;
+      const start = Math.max(0, idx - 45);
+      const end = Math.min(text.length, idx + query.length + 75);
+      const prefix = start > 0 ? '…' : '';
+      const suffix = end < text.length ? '…' : '';
+      const slice = text.slice(start, end);
+      const escaped = escapeHtml(slice);
+      const re = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig');
+      return prefix + escaped.replace(re, '<mark>$1</mark>') + suffix;
+    }
+
+    function getFilteredDocs() {
+      const q = state.searchQuery.trim().toLowerCase();
+      let list = state.docs.map((doc) => {
+        let snippet = null;
+        if (q) {
+          const inTitle = (doc.title || '').toLowerCase().includes(q);
+          const inAuthor = (doc.author || '').toLowerCase().includes(q);
+          const inTags = (doc.tags || []).some((t) => t.toLowerCase().includes(q));
+          const notesSnippet = buildSnippet(doc.notes || '', q);
+          const textSnippet = buildSnippet(doc.extractedText || '', q);
+          if (!inTitle && !inAuthor && !inTags && !notesSnippet && !textSnippet) return null;
+          if (notesSnippet) snippet = 'Notes: ' + notesSnippet;
+          else if (textSnippet) snippet = textSnippet;
+        }
+        return { doc, snippet };
+      }).filter(Boolean);
+
+      if (state.primaryFilter === 'unread') list = list.filter((i) => (i.doc.status || 'Unread') === 'Unread');
+      if (state.primaryFilter === 'reading') list = list.filter((i) => i.doc.status === 'Reading');
+      if (state.primaryFilter === 'finished') list = list.filter((i) => i.doc.status === 'Finished');
+      if (state.primaryFilter === 'favorites') list = list.filter((i) => i.doc.favorite);
+      if (state.collectionFilter) list = list.filter((i) => (i.doc.collection || 'Uncategorized') === state.collectionFilter);
+      if (state.authorFilter) list = list.filter((i) => (i.doc.author || 'Unknown Author') === state.authorFilter);
+      if (state.tagFilter) list = list.filter((i) => (i.doc.tags || []).includes(state.tagFilter));
+
+      list.sort((a, b) => {
+        if (state.sortBy === 'title') return (a.doc.title || '').localeCompare(b.doc.title || '');
+        if (state.sortBy === 'author') return (a.doc.author || 'zzz').localeCompare(b.doc.author || 'zzz');
+        if (state.sortBy === 'size') return (b.doc.size || 0) - (a.doc.size || 0);
+        return (b.doc.addedAt || 0) - (a.doc.addedAt || 0);
+      });
+
+      return list;
+    }
+
+    function renderAll() {
+      renderSidebar();
+      renderStorageMeter();
+      renderLibrary();
+      updateViewToggle();
+    }
+
+    function renderSidebar() {
+      const primaryItems = [
+        { id: 'all', label: 'All Documents', icon: '▤', count: state.docs.length },
+        { id: 'unread', label: 'Unread', icon: '○', count: state.docs.filter((d) => (d.status || 'Unread') === 'Unread').length },
+        { id: 'reading', label: 'Reading', icon: '◐', count: state.docs.filter((d) => d.status === 'Reading').length },
+        { id: 'finished', label: 'Finished', icon: '✓', count: state.docs.filter((d) => d.status === 'Finished').length },
+        { id: 'favorites', label: 'Favorites', icon: '★', count: state.docs.filter((d) => d.favorite).length }
+      ];
+      document.getElementById('nav-primary').innerHTML = primaryItems.map((it) => `
+        <li>
+          <button class="nav-item ${state.primaryFilter === it.id && !state.collectionFilter && !state.authorFilter ? 'active' : ''}" onclick="setFilter('primary', '${it.id}')">
+            <span class="nav-item-label"><span>${it.icon}</span><span class="truncate">${it.label}</span></span>
+            <span class="nav-count tabular">${it.count}</span>
+          </button>
+        </li>`).join('');
+
+      // Dynamic Collections
+      const colMap = {};
+      state.docs.forEach((d) => { const c = d.collection || 'Uncategorized'; colMap[c] = (colMap[c] || 0) + 1; });
+      const cols = Object.entries(colMap).sort((a, b) => b[1] - a[1]);
+      document.getElementById('clear-col-btn').classList.toggle('hidden', !state.collectionFilter);
+      document.getElementById('nav-collections').innerHTML = cols.length
+        ? cols.map(([c, n]) => `
+            <li>
+              <button class="nav-item ${state.collectionFilter === c ? 'active' : ''}" onclick="setFilter('collection', '${jsStr(c)}')">
+                <span class="truncate">${escapeHtml(c)}</span>
+                <span class="nav-count tabular">${n}</span>
+              </button>
+            </li>`).join('')
+        : '<li style="padding:4px 10px; font-size:12px; color:var(--muted);">No collections yet</li>';
+
+      // Dynamic Authors
+      const authorMap = {};
+      state.docs.forEach((d) => { const a = (d.author || '').trim(); if (a) authorMap[a] = (authorMap[a] || 0) + 1; });
+      const authors = Object.entries(authorMap).sort((a, b) => b[1] - a[1]).slice(0, 12);
+      document.getElementById('clear-author-btn').classList.toggle('hidden', !state.authorFilter);
+      document.getElementById('nav-authors').innerHTML = authors.length
+        ? authors.map(([a, n]) => `
+            <li>
+              <button class="nav-item ${state.authorFilter === a ? 'active' : ''}" onclick="setFilter('author', '${jsStr(a)}')">
+                <span class="truncate">${escapeHtml(a)}</span>
+                <span class="nav-count tabular">${n}</span>
+              </button>
+            </li>`).join('')
+        : '<li style="padding:4px 10px; font-size:12px; color:var(--muted);">No authors yet</li>';
+
+      // Dynamic Tags
+      const tagMap = {};
+      state.docs.forEach((d) => (d.tags || []).forEach((t) => { tagMap[t] = (tagMap[t] || 0) + 1; }));
+      const tags = Object.entries(tagMap).sort((a, b) => b[1] - a[1]);
+      document.getElementById('clear-tag-btn').classList.toggle('hidden', !state.tagFilter);
+      document.getElementById('nav-tags').innerHTML = tags.length
+        ? tags.map(([t, n]) => `
+            <button class="tag-pill ${state.tagFilter === t ? 'active' : ''}" onclick="setFilter('tag', '${jsStr(t)}')">#${escapeHtml(t)} ${n}</button>`).join('')
+        : '<span style="font-size:12px; color:var(--muted);">No tags yet</span>';
+    }
+
+    function renderStorageMeter() {
+      const total = state.docs.reduce((s, d) => s + (d.size || 0), 0);
+      const mb = (total / (1024 * 1024)).toFixed(1);
+      const pct = Math.min(100, (total / GITHUB_LIMIT_BYTES) * 100);
+      const txt = `${mb} MB / 1,024 MB`;
+      document.getElementById('storage-text').textContent = txt;
+      document.getElementById('settings-storage-summary').textContent = txt;
+      document.getElementById('storage-fill').style.width = `${Math.max(pct, total > 0 ? 1.5 : 0)}%`;
+    }
+
+    function renderLibrary() {
+      const items = getFilteredDocs();
+      const container = document.getElementById('library-container');
+      const empty = document.getElementById('empty-state');
+
+      const labels = { all: 'All Documents', unread: 'Unread', reading: 'Reading', finished: 'Finished', favorites: 'Favorites' };
+      let title = state.collectionFilter || state.authorFilter || labels[state.primaryFilter];
+      if (state.tagFilter) title += ` · #${state.tagFilter}`;
+      document.getElementById('active-heading').textContent = title;
+      document.getElementById('active-sub').textContent = `${items.length} ${items.length === 1 ? 'document' : 'documents'}${state.searchQuery ? ` matching "${state.searchQuery}"` : ''}`;
+
+      document.getElementById('clear-samples-btn').classList.toggle('hidden', !state.docs.some((d) => d.isSample));
+
+      if (items.length === 0) {
+        container.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      if (state.viewMode === 'grid') {
+        container.innerHTML = `<div class="cards-grid">${items.map(({ doc, snippet }) => renderCard(doc, snippet)).join('')}</div>`;
+      } else {
+        container.innerHTML = renderTable(items);
+      }
+    }
+
+    function statusClass(status) {
+      if (status === 'Finished') return 'status-finished';
+      if (status === 'Reading') return 'status-reading';
+      return 'status-unread';
+    }
+
+    function renderCard(doc, snippet) {
+      const pct = doc.progressPct || 0;
+      const cover = doc.thumbnail
+        ? `<img src="${doc.thumbnail}" alt="" />`
+        : `<div class="doc-cover-fallback"><strong style="font-size:11px; letter-spacing:0.1em; color:var(--accent);">PDF</strong><span>${escapeHtml(doc.title)}</span></div>`;
+
+      return `
+        <article class="doc-card" onclick="openReader('${jsStr(doc.id)}')">
+          <div class="doc-cover">
+            ${cover}
+            <span class="cover-badge">${escapeHtml(doc.collection || 'Uncategorized')}</span>
+            <button class="fav-btn ${doc.favorite ? 'is-fav' : ''}" onclick="event.stopPropagation(); toggleFavorite('${jsStr(doc.id)}')" title="Favorite">${doc.favorite ? '★' : '☆'}</button>
+            ${pct > 0 ? `<div class="card-progress-bar"><div class="card-progress-fill" style="width:${pct}%"></div></div>` : ''}
+          </div>
+          <div class="doc-body">
+            <h3 class="doc-title">${escapeHtml(doc.title)}</h3>
+            <p class="doc-author truncate">${escapeHtml(doc.author || 'Unknown Author')}</p>
+            ${snippet ? `<div class="search-snippet">${snippet}</div>` : ''}
+            ${(doc.tags && doc.tags.length) ? `<div class="doc-tags">${doc.tags.slice(0, 3).map((t) => `<span class="mini-tag">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+            <div class="doc-meta-foot">
+              <span class="status-badge ${statusClass(doc.status)}">${escapeHtml(doc.status || 'Unread')}</span>
+              <span class="tabular">${doc.pageCount || 1}p · ${formatBytes(doc.size)}</span>
+            </div>
+          </div>
+        </article>`;
+    }
+
+    function renderTable(items) {
+      return `
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Document</th>
+                <th>Author</th>
+                <th>Collection</th>
+                <th>Status</th>
+                <th>Progress</th>
+                <th>Size</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map(({ doc, snippet }) => `
+                <tr onclick="openReader('${jsStr(doc.id)}')">
+                  <td>
+                    <div style="display:flex; align-items:center; gap:10px; min-width:200px;">
+                      <div class="list-thumb">${doc.thumbnail ? `<img src="${doc.thumbnail}" alt="" />` : 'PDF'}</div>
+                      <div style="min-width:0;">
+                        <div style="font-family:var(--font-serif); font-weight:600; font-size:15px;" class="truncate">${escapeHtml(doc.title)}</div>
+                        ${snippet ? `<div class="search-snippet" style="margin-top:4px;">${snippet}</div>` : ''}
+                      </div>
+                    </div>
+                  </td>
+                  <td style="color:var(--muted);">${escapeHtml(doc.author || '—')}</td>
+                  <td><span class="mini-tag">${escapeHtml(doc.collection || 'Uncategorized')}</span></td>
+                  <td><span class="status-badge ${statusClass(doc.status)}">${escapeHtml(doc.status || 'Unread')}</span></td>
+                  <td class="tabular" style="color:var(--muted); font-size:12px;">${doc.progressPct || 0}% (${doc.lastPage || 1}/${doc.pageCount || 1})</td>
+                  <td class="tabular" style="color:var(--muted); font-size:12px;">${formatBytes(doc.size)}</td>
+                  <td>
+                    <button style="font-size:16px; color:${doc.favorite ? '#D97706' : 'var(--muted)'};" onclick="event.stopPropagation(); toggleFavorite('${jsStr(doc.id)}')">${doc.favorite ? '★' : '☆'}</button>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    // =========================================================================
+    // 8. FILTER, SORT & VIEW HANDLERS
+    // =========================================================================
+    function setFilter(type, value) {
+      if (type === 'primary') {
+        state.primaryFilter = value;
+        state.collectionFilter = null;
+        state.authorFilter = null;
+      } else if (type === 'collection') {
+        state.collectionFilter = state.collectionFilter === value ? null : value;
+      } else if (type === 'author') {
+        state.authorFilter = state.authorFilter === value ? null : value;
+      } else if (type === 'tag') {
+        state.tagFilter = state.tagFilter === value ? null : value;
+      }
+      toggleSidebar(false);
+      renderAll();
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val;
+      document.getElementById('search-clear').classList.toggle('hidden', !val);
+      renderLibrary();
+    }
+    function clearSearch() {
+      document.getElementById('search-input').value = '';
+      handleSearch('');
+    }
+    function handleSort(val) { state.sortBy = val; renderLibrary(); }
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      localStorage.setItem('stacks_view', mode);
+      updateViewToggle();
+      renderLibrary();
+    }
+    function updateViewToggle() {
+      document.getElementById('view-grid-btn').classList.toggle('active', state.viewMode === 'grid');
+      document.getElementById('view-list-btn').classList.toggle('active', state.viewMode === 'list');
+    }
+
+    async function persistDocMeta(doc, commitMsg) {
+      if (state.mode === 'github') await GitHubAPI.saveIndex(state.docs, commitMsg);
+      else await LocalDB.saveDoc(doc);
+    }
+
+    async function toggleFavorite(id) {
+      const doc = state.docs.find((d) => d.id === id);
+      if (!doc) return;
+      doc.favorite = !doc.favorite;
+      renderAll();
+      try { await persistDocMeta(doc, `Toggle favorite: ${doc.title}`); }
+      catch (err) { showToast('Save failed: ' + err.message, 'error'); }
+    }
+
+    // =========================================================================
+    // 9. UPLOAD & GLOBAL DRAG-AND-DROP
+    // =========================================================================
+    function openUploadModal() {
+      state.stagedUploads = [];
+      document.getElementById('staged-list').innerHTML = '';
+      document.getElementById('upload-summary').textContent = 'No files selected';
+      document.getElementById('save-uploads-btn').disabled = true;
+      document.getElementById('pdf-file-input').value = '';
+      document.getElementById('upload-modal').classList.remove('hidden');
+    }
+    function closeUploadModal() { document.getElementById('upload-modal').classList.add('hidden'); }
+
+    // Global window drag-and-drop
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        dragCounter++;
+        document.getElementById('global-drop-overlay').classList.remove('hidden');
+      }
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('dragleave', () => {
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) document.getElementById('global-drop-overlay').classList.add('hidden');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      document.getElementById('global-drop-overlay').classList.add('hidden');
+      if (e.dataTransfer?.files?.length) {
+        if (document.getElementById('upload-modal').classList.contains('hidden')) openUploadModal();
+        handleFilesSelected(e.dataTransfer.files);
+      }
+    });
+
+    async function handleFilesSelected(fileList) {
+      const pdfs = Array.from(fileList).filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      if (!pdfs.length) { showToast('Please select .pdf files.', 'error'); return; }
+
+      const proc = document.getElementById('upload-processing');
+      const procTxt = document.getElementById('upload-processing-text');
+      proc.classList.remove('hidden');
+      for (let i = 0; i < pdfs.length; i++) {
+        procTxt.textContent = `Processing ${i + 1}/${pdfs.length}: ${pdfs[i].name}...`;
+        state.stagedUploads.push(await inspectPdfFile(pdfs[i]));
+      }
+      proc.classList.add('hidden');
+      renderStagedUploads();
+    }
+
+    function renderStagedUploads() {
+      const list = document.getElementById('staged-list');
+      const btn = document.getElementById('save-uploads-btn');
+      if (!state.stagedUploads.length) {
+        list.innerHTML = '';
+        btn.disabled = true;
+        document.getElementById('upload-summary').textContent = 'No files selected';
+        return;
+      }
+      btn.disabled = false;
+      const totalSize = state.stagedUploads.reduce((s, f) => s + f.size, 0);
+      document.getElementById('upload-summary').textContent = `${state.stagedUploads.length} PDF(s) · ${formatBytes(totalSize)}`;
+
+      list.innerHTML = state.stagedUploads.map((item, idx) => `
+        <div class="staged-item">
+          <div style="display:flex; gap:12px; align-items:flex-start;">
+            <div class="list-thumb" style="width:46px; height:60px;">${item.thumbnail ? `<img src="${item.thumbnail}" alt="" />` : 'PDF'}</div>
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:5px;">
+                <span>${item.pageCount} pages · ${formatBytes(item.size)} · ${item.extractedText ? 'Text indexed ✓' : 'No text layer'}</span>
+                <button style="color:var(--danger);" onclick="state.stagedUploads.splice(${idx},1); renderStagedUploads();">Remove</button>
+              </div>
+              <input class="input" type="text" value="${escapeHtml(item.title)}" oninput="state.stagedUploads[${idx}].title=this.value" placeholder="Title" />
+            </div>
+          </div>
+          <div class="grid-3">
+            <input class="input" type="text" value="${escapeHtml(item.author)}" oninput="state.stagedUploads[${idx}].author=this.value" placeholder="Author" />
+            <input class="input" list="collection-suggestions" value="${escapeHtml(item.collection)}" oninput="state.stagedUploads[${idx}].collection=this.value" placeholder="Collection" />
+            <input class="input" type="text" value="${escapeHtml(item.tags)}" oninput="state.stagedUploads[${idx}].tags=this.value" placeholder="Tags (comma sep)" />
+          </div>
+          <input class="input" type="url" value="${escapeHtml(item.sourceUrl)}" oninput="state.stagedUploads[${idx}].sourceUrl=this.value" placeholder="Source URL (optional)" />
+        </div>`).join('');
+    }
+
+    async function saveStagedUploads() {
+      const btn = document.getElementById('save-uploads-btn');
+      btn.disabled = true;
+      try {
+        for (let i = 0; i < state.stagedUploads.length; i++) {
+          const item = state.stagedUploads[i];
+          btn.textContent = `Saving ${i + 1}/${state.stagedUploads.length}...`;
+          const id = 'doc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+          const doc = {
+            id,
+            title: item.title.trim() || item.file.name,
+            author: item.author.trim(),
+            collection: item.collection.trim() || 'Uncategorized',
+            status: 'Unread',
+            favorite: false,
+            tags: item.tags.split(',').map((t) => t.trim()).filter(Boolean),
+            sourceUrl: item.sourceUrl.trim(),
+            notes: '',
+            bookmarks: [],
+            lastPage: 1,
+            progressPct: 0,
+            addedAt: Date.now() + i,
+            pageCount: item.pageCount,
+            size: item.size,
+            path: `pdfs/${id}.pdf`,
+            thumbnail: item.thumbnail,
+            extractedText: item.extractedText
+          };
+
+          if (state.mode === 'github') {
+            await GitHubAPI.uploadPdf(doc.path, item.arrayBuffer, `Add PDF: ${doc.title}`);
+            state.docs.unshift(doc);
+          } else {
+            await LocalDB.saveDoc(doc, item.arrayBuffer);
+            state.docs.unshift(doc);
+          }
+        }
+        if (state.mode === 'github') await GitHubAPI.saveIndex(state.docs, `Add ${state.stagedUploads.length} PDF(s) to Stacks`);
+        closeUploadModal();
+        renderAll();
+        showToast(`Added ${state.stagedUploads.length} PDF(s) to Stacks`, 'success');
+      } catch (err) {
+        showToast('Upload failed: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save to Stacks';
+      }
+    }
+
+    // =========================================================================
+    // 10. BUILT-IN PDF.JS READER, PROGRESS TRACKING & NOTES/BOOKMARKS
+    // =========================================================================
+    async function openReader(id) {
+      const doc = state.docs.find((d) => d.id === id);
+      if (!doc) return;
+
+      state.reader.doc = doc;
+      state.reader.pageNum = doc.lastPage || 1;
+      state.reader.fitWidth = true;
+      state.reader.favorite = !!doc.favorite;
+
+      document.getElementById('reader-title').textContent = doc.title;
+      document.getElementById('reader-notes-input').value = doc.notes || '';
+      document.getElementById('edit-title').value = doc.title || '';
+      document.getElementById('edit-author').value = doc.author || '';
+      document.getElementById('edit-collection').value = doc.collection || '';
+      document.getElementById('edit-status').value = doc.status || 'Unread';
+      document.getElementById('edit-tags').value = (doc.tags || []).join(', ');
+      document.getElementById('edit-source').value = doc.sourceUrl || '';
+      updateReaderFavBtn();
+      renderBookmarks();
+      setReaderTheme(state.reader.theme);
+      switchReaderTab('notes');
+
+      document.getElementById('reader-overlay').classList.remove('hidden');
+      const canvas = document.getElementById('pdf-canvas');
+      const loader = document.getElementById('reader-loader');
+      canvas.classList.add('hidden');
+      loader.classList.remove('hidden');
+      loader.innerHTML = '<div class="spinner"></div><span style="font-size:13px;">Loading PDF...</span>';
+
+      try {
+        const buffer = state.mode === 'github'
+          ? await GitHubAPI.fetchPdfBuffer(doc.path)
+          : await LocalDB.getBlob(doc.id);
+        if (!buffer) throw new Error('PDF file not found in storage.');
+
+        if (state.reader.blobUrl) URL.revokeObjectURL(state.reader.blobUrl);
+        state.reader.blobUrl = URL.createObjectURL(new Blob([buffer], { type: 'application/pdf' }));
+
+        const pdf = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
+        state.reader.pdfDoc = pdf;
+        document.getElementById('reader-page-total').textContent = pdf.numPages;
+        document.getElementById('reader-page-input').max = pdf.numPages;
+
+        loader.classList.add('hidden');
+        canvas.classList.remove('hidden');
+        await renderReaderPage(state.reader.pageNum);
+      } catch (err) {
+        loader.innerHTML = `<p style="color:var(--danger); text-align:center; max-width:340px;">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    async function renderReaderPage(num) {
+      const pdf = state.reader.pdfDoc;
+      if (!pdf || state.reader.rendering) return;
+      state.reader.rendering = true;
+
+      try {
+        const pageNum = Math.max(1, Math.min(num, pdf.numPages));
+        state.reader.pageNum = pageNum;
+        document.getElementById('reader-page-input').value = pageNum;
+        document.getElementById('bookmark-cur-page').textContent = `Page ${pageNum}`;
+
+        const page = await pdf.getPage(pageNum);
+        const pane = document.getElementById('reader-canvas-pane');
+        const unscaled = page.getViewport({ scale: 1 });
+
+        if (state.reader.fitWidth) {
+          const avail = Math.max(280, pane.clientWidth - 48);
+          state.reader.scale = Math.min(2.2, avail / unscaled.width);
+          document.getElementById('reader-zoom-label').textContent = 'Fit';
+        } else {
+          document.getElementById('reader-zoom-label').textContent = Math.round(state.reader.scale * 100) + '%';
+        }
+
+        const dpr = window.devicePixelRatio || 1;
+        const vp = page.getViewport({ scale: state.reader.scale });
+        const canvas = document.getElementById('pdf-canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = Math.floor(vp.width * dpr);
+        canvas.height = Math.floor(vp.height * dpr);
+        canvas.style.width = Math.floor(vp.width) + 'px';
+        canvas.style.height = Math.floor(vp.height) + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+        // Track reading progress automatically
+        const doc = state.reader.doc;
+        if (doc) {
+          const pct = Math.round((pageNum / pdf.numPages) * 100);
+          document.getElementById('reader-progress-text').textContent = `Page ${pageNum} of ${pdf.numPages} (${pct}%)`;
+          if (doc.lastPage !== pageNum || doc.progressPct !== pct) {
+            doc.lastPage = pageNum;
+            doc.progressPct = pct;
+            if (doc.status === 'Unread' && pageNum > 1) doc.status = 'Reading';
+            if (pageNum === pdf.numPages && pdf.numPages > 1) doc.status = 'Finished';
+            scheduleNotesAutoSave(true);
+          }
+        }
+      } finally {
+        state.reader.rendering = false;
+      }
+    }
+
+    function readerPrevPage() { if (state.reader.pageNum > 1) renderReaderPage(state.reader.pageNum - 1); }
+    function readerNextPage() { if (state.reader.pdfDoc && state.reader.pageNum < state.reader.pdfDoc.numPages) renderReaderPage(state.reader.pageNum + 1); }
+    function readerJumpToPage(val) { const n = parseInt(val, 10); if (!isNaN(n)) renderReaderPage(n); }
+    function readerZoom(delta) {
+      state.reader.fitWidth = false;
+      state.reader.scale = Math.max(0.5, Math.min(3.0, state.reader.scale + delta));
+      renderReaderPage(state.reader.pageNum);
+    }
+    function readerFitWidth() { state.reader.fitWidth = true; renderReaderPage(state.reader.pageNum); }
+    function readerDownload() {
+      if (!state.reader.blobUrl || !state.reader.doc) return;
+      const a = document.createElement('a');
+      a.href = state.reader.blobUrl;
+      a.download = (state.reader.doc.title || 'document').replace(/[^a-zA-Z0-9._-]/g, '_') + '.pdf';
+      a.click();
+    }
+
+    function setReaderTheme(theme) {
+      state.reader.theme = theme;
+      localStorage.setItem('stacks_reader_theme', theme);
+      const pane = document.getElementById('reader-canvas-pane');
+      pane.classList.remove('theme-sepia', 'theme-dark');
+      if (theme === 'sepia') pane.classList.add('theme-sepia');
+      if (theme === 'dark') pane.classList.add('theme-dark');
+      ['light', 'sepia', 'dark'].forEach((t) => document.getElementById('rtheme-' + t).classList.toggle('active', t === theme));
+    }
+
+    function toggleReaderSide() {
+      document.getElementById('reader-side-pane').classList.toggle('hidden');
+      if (state.reader.fitWidth) setTimeout(() => renderReaderPage(state.reader.pageNum), 60);
+    }
+
+    function switchReaderTab(tab) {
+      document.getElementById('pane-notes').classList.toggle('hidden', tab !== 'notes');
+      document.getElementById('pane-details').classList.toggle('hidden', tab !== 'details');
+      document.getElementById('tab-notes').classList.toggle('active', tab === 'notes');
+      document.getElementById('tab-details').classList.toggle('active', tab === 'details');
+    }
+
+    function scheduleNotesAutoSave(silent = false) {
+      const doc = state.reader.doc;
+      if (!doc) return;
+      doc.notes = document.getElementById('reader-notes-input').value;
+      const statusEl = document.getElementById('notes-save-status');
+      if (!silent) statusEl.textContent = 'Saving...';
+      clearTimeout(state.reader.saveTimer);
+      state.reader.saveTimer = setTimeout(async () => {
+        try {
+          await persistDocMeta(doc, `Update notes/progress: ${doc.title}`);
+          if (!silent) statusEl.textContent = 'Saved ✓';
+          renderAll();
+        } catch (err) {
+          if (!silent) statusEl.textContent = 'Save error';
+        }
+      }, 900);
+    }
+
+    function renderBookmarks() {
+      const doc = state.reader.doc;
+      const list = document.getElementById('bookmarks-list');
+      const bms = (doc && doc.bookmarks) ? doc.bookmarks : [];
+      if (!bms.length) {
+        list.innerHTML = '<p style="font-size:12px; color:var(--muted);">No page bookmarks yet.</p>';
+        return;
+      }
+      list.innerHTML = bms.sort((a, b) => a.page - b.page).map((bm) => `
+        <div class="bookmark-item">
+          <div class="bookmark-head">
+            <button class="bookmark-page-btn" onclick="renderReaderPage(${bm.page})">Page ${bm.page}</button>
+            <button style="color:var(--muted); font-size:11px;" onclick="deleteBookmark('${jsStr(bm.id)}')">Remove</button>
+          </div>
+          <p style="font-size:12.5px; line-height:1.45;">${escapeHtml(bm.text)}</p>
+        </div>`).join('');
+    }
+
+    async function addPageBookmark() {
+      const input = document.getElementById('bookmark-input');
+      const text = input.value.trim();
+      const doc = state.reader.doc;
+      if (!text || !doc) return;
+      if (!doc.bookmarks) doc.bookmarks = [];
+      doc.bookmarks.push({ id: 'bm-' + Date.now(), page: state.reader.pageNum, text });
+      input.value = '';
+      renderBookmarks();
+      try {
+        await persistDocMeta(doc, `Add page bookmark: ${doc.title}`);
+        showToast(`Pinned note to Page ${state.reader.pageNum}`, 'success');
+      } catch (err) { showToast('Save failed: ' + err.message, 'error'); }
+    }
+
+    async function deleteBookmark(bmId) {
+      const doc = state.reader.doc;
+      if (!doc) return;
+      doc.bookmarks = (doc.bookmarks || []).filter((b) => b.id !== bmId);
+      renderBookmarks();
+      try { await persistDocMeta(doc, `Remove bookmark: ${doc.title}`); }
+      catch (err) { showToast('Save failed: ' + err.message, 'error'); }
+    }
+
+    function toggleReaderFav() { state.reader.favorite = !state.reader.favorite; updateReaderFavBtn(); }
+    function updateReaderFavBtn() {
+      const btn = document.getElementById('edit-fav-btn');
+      btn.textContent = state.reader.favorite ? '★ Favorited' : '☆ Favorite';
+      btn.style.color = state.reader.favorite ? '#D97706' : '';
+    }
+
+    async function saveReaderDetails() {
+      const doc = state.reader.doc;
+      if (!doc) return;
+      doc.title = document.getElementById('edit-title').value.trim() || doc.title;
+      doc.author = document.getElementById('edit-author').value.trim();
+      doc.collection = document.getElementById('edit-collection').value.trim() || 'Uncategorized';
+      doc.status = document.getElementById('edit-status').value;
+      doc.favorite = state.reader.favorite;
+      doc.tags = document.getElementById('edit-tags').value.split(',').map((t) => t.trim()).filter(Boolean);
+      doc.sourceUrl = document.getElementById('edit-source').value.trim();
+      document.getElementById('reader-title').textContent = doc.title;
+      try {
+        await persistDocMeta(doc, `Update details: ${doc.title}`);
+        renderAll();
+        showToast('Details saved', 'success');
+      } catch (err) { showToast('Save failed: ' + err.message, 'error'); }
+    }
+
+    function closeReader() {
+      document.getElementById('reader-overlay').classList.add('hidden');
+      if (state.reader.blobUrl) { URL.revokeObjectURL(state.reader.blobUrl); state.reader.blobUrl = null; }
+      state.reader.pdfDoc = null;
+      state.reader.doc = null;
+      renderAll();
+    }
+
+    function confirmDeleteCurrent() {
+      const doc = state.reader.doc;
+      if (!doc) return;
+      openConfirm('Delete PDF?', `Permanently remove "${doc.title}" from your archive?`, async () => {
+        try {
+          state.docs = state.docs.filter((d) => d.id !== doc.id);
+          if (state.mode === 'github') {
+            await GitHubAPI.deletePdf(doc.path, `Delete PDF: ${doc.title}`);
+            await GitHubAPI.saveIndex(state.docs, `Remove from index: ${doc.title}`);
+          } else {
+            await LocalDB.deleteDoc(doc.id);
+          }
+          closeReader();
+          showToast('Document deleted', 'success');
+        } catch (err) { showToast('Delete failed: ' + err.message, 'error'); }
+      });
+    }
+
+    function confirmClearSamples() {
+      openConfirm('Clear Sample PDFs?', 'Remove the 3 built-in sample PDFs from your local library?', async () => {
+        localStorage.setItem('stacks_samples_cleared', '1');
+        for (const s of state.docs.filter((d) => d.isSample)) await LocalDB.deleteDoc(s.id);
+        state.docs = state.docs.filter((d) => !d.isSample);
+        renderAll();
+        showToast('Sample PDFs cleared', 'success');
+      });
+    }
+
+    // =========================================================================
+    // 11. SETTINGS, GITHUB CONNECTION & MIGRATION
+    // =========================================================================
+    function openSettingsModal() {
+      document.getElementById('gh-owner').value = state.gh.owner || '';
+      document.getElementById('gh-repo').value = state.gh.repo || '';
+      document.getElementById('gh-branch').value = state.gh.branch || 'main';
+      document.getElementById('gh-token').value = state.gh.token || '';
+      selectSettingsMode(state.mode, false);
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+    function closeSettingsModal() { document.getElementById('settings-modal').classList.add('hidden'); }
+
+    function selectSettingsMode(mode, switchNow = true) {
+      document.getElementById('mode-local-card').classList.toggle('active', mode === 'local');
+      document.getElementById('mode-github-card').classList.toggle('active', mode === 'github');
+      document.getElementById('local-mode-panel').classList.toggle('hidden', mode !== 'local');
+      document.getElementById('github-mode-panel').classList.toggle('hidden', mode !== 'github');
+      if (switchNow && mode === 'local' && state.mode !== 'local') {
+        state.mode = 'local';
+        localStorage.setItem('stacks_mode', 'local');
+        loadLibrary();
+        showToast('Switched to Local IndexedDB', 'info');
+      }
+    }
+
+    function readGhInputs() {
+      state.gh = {
+        owner: document.getElementById('gh-owner').value.trim(),
+        repo: document.getElementById('gh-repo').value.trim(),
+        branch: document.getElementById('gh-branch').value.trim() || 'main',
+        token: document.getElementById('gh-token').value.trim()
+      };
+      localStorage.setItem('stacks_gh_config', JSON.stringify(state.gh));
+      return state.gh.owner && state.gh.repo && state.gh.token;
+    }
+
+    async function testAndConnectGitHub() {
+      if (!readGhInputs()) { showToast('Enter Owner, Repository, and Token.', 'error'); return; }
+      const btn = document.getElementById('gh-test-btn');
+      btn.disabled = true; btn.textContent = 'Connecting...';
+      try {
+        const docs = await GitHubAPI.fetchIndex();
+        state.mode = 'github';
+        localStorage.setItem('stacks_mode', 'github');
+        state.docs = docs;
+        updateSyncUI();
+        renderAll();
+        closeSettingsModal();
+        showToast(`Connected to ${state.gh.owner}/${state.gh.repo} (${docs.length} docs)`, 'success');
+      } catch (err) {
+        showToast('Connection failed: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Test Connection & Load';
+      }
+    }
+
+    async function pushLocalToGitHub() {
+      if (!readGhInputs()) { showToast('Enter Owner, Repository, and Token first.', 'error'); return; }
+      const btn = document.getElementById('gh-push-btn');
+      btn.disabled = true;
+      try {
+        const localDocs = (await LocalDB.getAllDocs()).filter((d) => !d.isSample);
+        if (!localDocs.length) { showToast('No non-sample local PDFs to push.', 'info'); return; }
+        const remoteDocs = await GitHubAPI.fetchIndex();
+        const remoteIds = new Set(remoteDocs.map((d) => d.id));
+        let pushed = 0;
+
+        for (let i = 0; i < localDocs.length; i++) {
+          const doc = localDocs[i];
+          if (remoteIds.has(doc.id)) continue;
+          btn.textContent = `Pushing ${i + 1}/${localDocs.length}...`;
+          const buf = await LocalDB.getBlob(doc.id);
+          if (!buf) continue;
+          await GitHubAPI.uploadPdf(doc.path, buf, `Migrate PDF: ${doc.title}`);
+          remoteDocs.unshift(doc);
+          pushed++;
+        }
+        if (pushed > 0) await GitHubAPI.saveIndex(remoteDocs, `Migrate ${pushed} local PDF(s) to GitHub`);
+        state.mode = 'github';
+        localStorage.setItem('stacks_mode', 'github');
+        state.docs = remoteDocs;
+        updateSyncUI();
+        renderAll();
+        showToast(`Pushed ${pushed} PDF(s) to GitHub`, 'success');
+      } catch (err) {
+        showToast('Migration failed: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Push Local PDFs to GitHub';
+      }
+    }
+
+    function updateSyncUI() {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-label');
+      const syncBtn = document.getElementById('sync-github-btn');
+      if (state.mode === 'github') {
+        dot.className = 'status-dot dot-github';
+        label.textContent = `GitHub: ${state.gh.repo}`;
+        syncBtn.classList.remove('hidden');
+      } else {
+        dot.className = 'status-dot dot-local';
+        label.textContent = 'Local IndexedDB';
+        syncBtn.classList.add('hidden');
+      }
+    }
+
+    function exportMetadataJSON() {
+      const blob = new Blob([JSON.stringify(state.docs, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stacks-metadata-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Metadata JSON exported', 'success');
+    }
+
+    // =========================================================================
+    // 12. THEME, SIDEBAR, CONFIRM, TOASTS & KEYBOARD SHORTCUTS
+    // =========================================================================
+    function initTheme() {
+      const saved = localStorage.getItem('stacks_theme');
+      const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('dark', dark);
+      document.getElementById('theme-icon').textContent = dark ? '☀' : '☾';
+    }
+    function toggleAppTheme() {
+      const dark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('stacks_theme', dark ? 'dark' : 'light');
+      document.getElementById('theme-icon').textContent = dark ? '☀' : '☾';
+    }
+    function toggleSidebar(open) {
+      document.getElementById('sidebar').classList.toggle('open', open);
+      document.getElementById('sidebar-backdrop').classList.toggle('hidden', !open);
+    }
+
+    function openConfirm(title, msg, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-msg').textContent = msg;
+      document.getElementById('confirm-ok').onclick = async () => { closeConfirm(); await onOk(); };
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+    function closeConfirm() { document.getElementById('confirm-modal').classList.add('hidden'); }
+
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      t.className = `toast ${type}`;
+      t.textContent = msg;
+      c.appendChild(t);
+      setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.2s'; setTimeout(() => t.remove(), 220); }, 3200);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+      if (e.key === '/' && !typing && document.getElementById('reader-overlay').classList.contains('hidden')) {
+        e.preventDefault();
+        document.getElementById('search-input').focus();
+      } else if (e.key === 'Escape') {
+        if (!document.getElementById('confirm-modal').classList.contains('hidden')) closeConfirm();
+        else if (!document.getElementById('upload-modal').classList.contains('hidden')) closeUploadModal();
+        else if (!document.getElementById('settings-modal').classList.contains('hidden')) closeSettingsModal();
+        else if (!document.getElementById('reader-overlay').classList.contains('hidden')) closeReader();
+      } else if (!typing && !document.getElementById('reader-overlay').classList.contains('hidden')) {
+        if (e.key === 'ArrowLeft') readerPrevPage();
+        else if (e.key === 'ArrowRight') readerNextPage();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => { initTheme(); loadLibrary(); });
+  </script>
+</body>
+</html>
