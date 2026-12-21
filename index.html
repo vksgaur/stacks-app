@@ -803,6 +803,74 @@
       gap: 10px;
     }
 
+    .thumb-editor {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+    }
+    .thumb-preview {
+      width: 54px;
+      height: 72px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      cursor: pointer;
+    }
+    .thumb-preview:hover { border-color: var(--accent); }
+    .thumb-preview img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+    .thumb-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .btn-xs {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+      font-weight: 500;
+    }
+    .staged-thumb-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .staged-thumb-btn {
+      font-size: 10px;
+      color: var(--accent);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .staged-thumb-btn:hover { background: var(--accent-soft); }
+    .staged-thumb-btn.muted { color: var(--muted); }
+    .col-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .col-chip {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      transition: all 0.14s ease;
+    }
+    .col-chip:hover { border-color: var(--accent); color: var(--ink); }
+    .col-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
     .info-box {
       padding: 12px 14px;
       border-radius: var(--radius-sm);
@@ -1341,6 +1409,21 @@
         <!-- Tab 2: Editable Metadata -->
         <div id="pane-details" class="side-content hidden">
           <div>
+            <label class="field-label">Thumbnail / Representative Image</label>
+            <div class="thumb-editor">
+              <div id="edit-thumb-preview" class="thumb-preview" onclick="document.getElementById('edit-thumb-input').click()" title="Click to choose an image">PDF</div>
+              <input id="edit-thumb-input" type="file" accept="image/*" class="hidden" onchange="handleReaderThumbFile(this.files)" />
+              <div style="flex:1; min-width:0;">
+                <div id="edit-thumb-status" style="font-size:11.5px; color:var(--muted);">No image set</div>
+                <div class="thumb-actions">
+                  <button type="button" class="btn btn-secondary btn-xs" onclick="document.getElementById('edit-thumb-input').click()">Upload Image</button>
+                  <button type="button" class="btn btn-secondary btn-xs" onclick="useReaderPage1Thumbnail()">Use Page 1</button>
+                  <button type="button" id="edit-thumb-remove-btn" class="btn btn-danger btn-xs hidden" onclick="removeReaderThumbnail()">Remove</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
             <label class="field-label">Title</label>
             <input id="edit-title" class="input" type="text" />
           </div>
@@ -1351,8 +1434,9 @@
             </div>
             <div>
               <label class="field-label">Collection</label>
-              <input id="edit-collection" class="input" list="collection-suggestions" placeholder="Short Stories" />
+              <input id="edit-collection" class="input" list="collection-suggestions" placeholder="Short Story" oninput="syncReaderCollectionChips()" />
               <datalist id="collection-suggestions">
+                <option value="Short Story"></option>
                 <option value="Short Stories"></option>
                 <option value="Articles"></option>
                 <option value="Essays"></option>
@@ -1361,6 +1445,7 @@
               </datalist>
             </div>
           </div>
+          <div id="edit-collection-chips" class="col-chips" style="margin-top:-6px;"></div>
           <div class="grid-2">
             <div>
               <label class="field-label">Status</label>
@@ -1504,6 +1589,7 @@
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
+    const COLLECTION_PRESETS = ['Short Story', 'Short Stories', 'Articles', 'Essays', 'Notes', 'Books'];
     const GITHUB_LIMIT_BYTES = 1024 * 1024 * 1024; // 1,024 MB (1 GB)
 
     const state = {
@@ -1528,6 +1614,8 @@
         rendering: false,
         theme: localStorage.getItem('stacks_reader_theme') || 'light',
         favorite: false,
+        thumbnail: null,
+        thumbnailDirty: false,
         saveTimer: null
       }
     };
@@ -1911,6 +1999,8 @@
         pageCount: 1,
         size: file.size,
         thumbnail: null,
+        autoThumbnail: null,
+        customThumbnail: false,
         extractedText: ''
       };
 
@@ -1927,15 +2017,8 @@
 
         // Render page 1 thumbnail
         try {
-          const page1 = await pdf.getPage(1);
-          const unscaled = page1.getViewport({ scale: 1 });
-          const scale = Math.min(240 / unscaled.width, 1);
-          const vp = page1.getViewport({ scale });
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.round(vp.width);
-          canvas.height = Math.round(vp.height);
-          await page1.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-          item.thumbnail = canvas.toDataURL('image/jpeg', 0.62);
+          item.thumbnail = await renderPdfPage1Thumbnail(pdf);
+          item.autoThumbnail = item.thumbnail;
         } catch (_) {}
 
         // Extract searchable text (up to first 15 pages / 8,000 chars)
@@ -1952,6 +2035,77 @@
         console.warn('PDF inspection warning:', err);
       }
       return item;
+    }
+
+    async function renderPdfPage1Thumbnail(pdf) {
+      const page1 = await pdf.getPage(1);
+      const unscaled = page1.getViewport({ scale: 1 });
+      const scale = Math.min(320 / unscaled.width, 1.2);
+      const vp = page1.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page1.render({ canvasContext: ctx, viewport: vp }).promise;
+      return canvas.toDataURL('image/jpeg', 0.72);
+    }
+
+    function processCoverImageFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) {
+          return reject(new Error('Please select an image file (JPG, PNG, WebP, etc.).'));
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 480;
+            const maxH = 640;
+            const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * ratio));
+            canvas.height = Math.max(1, Math.round(img.height * ratio));
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.78));
+          };
+          img.onerror = () => reject(new Error('Could not decode image file.'));
+          img.src = reader.result;
+        };
+        reader.onerror = () => reject(new Error('Could not read image file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleStagedThumbFile(idx, files) {
+      const file = files && files[0];
+      if (!file || !state.stagedUploads[idx]) return;
+      try {
+        state.stagedUploads[idx].thumbnail = await processCoverImageFile(file);
+        state.stagedUploads[idx].customThumbnail = true;
+        renderStagedUploads();
+        showToast('Custom thumbnail added', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function resetStagedThumb(idx) {
+      const item = state.stagedUploads[idx];
+      if (!item) return;
+      item.thumbnail = item.autoThumbnail || null;
+      item.customThumbnail = false;
+      renderStagedUploads();
+    }
+
+    function setStagedCollection(idx, col) {
+      if (!state.stagedUploads[idx]) return;
+      state.stagedUploads[idx].collection = col;
+      renderStagedUploads();
     }
 
     // =========================================================================
@@ -2327,13 +2481,21 @@
       list.innerHTML = state.stagedUploads.map((item, idx) => `
         <div class="staged-item">
           <div style="display:flex; gap:12px; align-items:flex-start;">
-            <div class="list-thumb" style="width:46px; height:60px;">${item.thumbnail ? `<img src="${item.thumbnail}" alt="" />` : 'PDF'}</div>
+            <div class="staged-thumb-col">
+              <div class="thumb-preview" style="width:50px; height:66px;" onclick="document.getElementById('staged-thumb-${idx}').click()" title="Click to set representative image">${item.thumbnail ? `<img src="${item.thumbnail}" alt="" />` : 'PDF'}</div>
+              <input id="staged-thumb-${idx}" type="file" accept="image/*" class="hidden" onchange="handleStagedThumbFile(${idx}, this.files)" />
+              <button type="button" class="staged-thumb-btn" onclick="document.getElementById('staged-thumb-${idx}').click()">${item.thumbnail ? 'Change' : '+ Image'}</button>
+              ${item.customThumbnail ? `<button type="button" class="staged-thumb-btn muted" onclick="resetStagedThumb(${idx})">Reset</button>` : ''}
+            </div>
             <div style="flex:1; min-width:0;">
               <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:5px;">
                 <span>${item.pageCount} pages · ${formatBytes(item.size)} · ${item.extractedText ? 'Text indexed ✓' : 'No text layer'}</span>
                 <button style="color:var(--danger);" onclick="state.stagedUploads.splice(${idx},1); renderStagedUploads();">Remove</button>
               </div>
               <input class="input" type="text" value="${escapeHtml(item.title)}" oninput="state.stagedUploads[${idx}].title=this.value" placeholder="Title" />
+              <div class="col-chips">
+                ${COLLECTION_PRESETS.map((c) => `<button type="button" class="col-chip ${item.collection === c ? 'active' : ''}" onclick="setStagedCollection(${idx}, '${jsStr(c)}')">${escapeHtml(c)}</button>`).join('')}
+              </div>
             </div>
           </div>
           <div class="grid-3">
@@ -2405,6 +2567,8 @@
       state.reader.pageNum = doc.lastPage || 1;
       state.reader.fitWidth = true;
       state.reader.favorite = !!doc.favorite;
+      state.reader.thumbnail = doc.thumbnail || null;
+      state.reader.thumbnailDirty = false;
 
       document.getElementById('reader-title').textContent = doc.title;
       document.getElementById('reader-notes-input').value = doc.notes || '';
@@ -2414,6 +2578,9 @@
       document.getElementById('edit-status').value = doc.status || 'Unread';
       document.getElementById('edit-tags').value = (doc.tags || []).join(', ');
       document.getElementById('edit-source').value = doc.sourceUrl || '';
+      document.getElementById('edit-thumb-input').value = '';
+      updateReaderThumbUI();
+      syncReaderCollectionChips();
       updateReaderFavBtn();
       renderBookmarks();
       setReaderTheme(state.reader.theme);
@@ -2599,6 +2766,70 @@
       catch (err) { showToast('Save failed: ' + err.message, 'error'); }
     }
 
+    function updateReaderThumbUI() {
+      const preview = document.getElementById('edit-thumb-preview');
+      const status = document.getElementById('edit-thumb-status');
+      const removeBtn = document.getElementById('edit-thumb-remove-btn');
+      if (state.reader.thumbnail) {
+        preview.innerHTML = `<img src="${state.reader.thumbnail}" alt="" />`;
+        removeBtn.classList.remove('hidden');
+        status.textContent = state.reader.thumbnailDirty ? 'Updated — click Save Details' : 'Image set';
+      } else {
+        preview.textContent = 'PDF';
+        removeBtn.classList.add('hidden');
+        status.textContent = state.reader.thumbnailDirty ? 'Removed — click Save Details' : 'No image set (auto fallback)';
+      }
+      status.style.color = state.reader.thumbnailDirty ? 'var(--accent)' : 'var(--muted)';
+    }
+
+    async function handleReaderThumbFile(files) {
+      const file = files && files[0];
+      if (!file) return;
+      try {
+        state.reader.thumbnail = await processCoverImageFile(file);
+        state.reader.thumbnailDirty = true;
+        updateReaderThumbUI();
+        showToast('Cover image ready — click Save Details', 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        document.getElementById('edit-thumb-input').value = '';
+      }
+    }
+
+    async function useReaderPage1Thumbnail() {
+      if (!state.reader.pdfDoc) {
+        showToast('PDF is still loading', 'error');
+        return;
+      }
+      try {
+        state.reader.thumbnail = await renderPdfPage1Thumbnail(state.reader.pdfDoc);
+        state.reader.thumbnailDirty = true;
+        updateReaderThumbUI();
+        showToast('Page 1 captured — click Save Details', 'info');
+      } catch (err) {
+        showToast('Could not capture page 1: ' + err.message, 'error');
+      }
+    }
+
+    function removeReaderThumbnail() {
+      state.reader.thumbnail = null;
+      state.reader.thumbnailDirty = true;
+      updateReaderThumbUI();
+    }
+
+    function syncReaderCollectionChips() {
+      const current = document.getElementById('edit-collection').value.trim();
+      const wrap = document.getElementById('edit-collection-chips');
+      wrap.innerHTML = COLLECTION_PRESETS.map((c) => `
+        <button type="button" class="col-chip ${current === c ? 'active' : ''}" onclick="setReaderCollection('${jsStr(c)}')">${escapeHtml(c)}</button>`).join('');
+    }
+
+    function setReaderCollection(col) {
+      document.getElementById('edit-collection').value = col;
+      syncReaderCollectionChips();
+    }
+
     function toggleReaderFav() { state.reader.favorite = !state.reader.favorite; updateReaderFavBtn(); }
     function updateReaderFavBtn() {
       const btn = document.getElementById('edit-fav-btn');
@@ -2614,11 +2845,14 @@
       doc.collection = document.getElementById('edit-collection').value.trim() || 'Uncategorized';
       doc.status = document.getElementById('edit-status').value;
       doc.favorite = state.reader.favorite;
+      doc.thumbnail = state.reader.thumbnail;
       doc.tags = document.getElementById('edit-tags').value.split(',').map((t) => t.trim()).filter(Boolean);
       doc.sourceUrl = document.getElementById('edit-source').value.trim();
       document.getElementById('reader-title').textContent = doc.title;
       try {
         await persistDocMeta(doc, `Update details: ${doc.title}`);
+        state.reader.thumbnailDirty = false;
+        updateReaderThumbUI();
         renderAll();
         showToast('Details saved', 'success');
       } catch (err) { showToast('Save failed: ' + err.message, 'error'); }
