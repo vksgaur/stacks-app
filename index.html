@@ -483,6 +483,9 @@
       object-position: top;
       display: block;
     }
+    .doc-cover img.cover-custom, .list-thumb img.cover-custom, .thumb-preview img.cover-custom {
+      object-position: center;
+    }
     .doc-cover-fallback {
       padding: 18px;
       text-align: center;
@@ -537,6 +540,33 @@
     html.dark .fav-btn { background: rgba(26, 25, 23, 0.88); border-color: rgba(255, 255, 255, 0.12); }
     .fav-btn:hover { transform: scale(1.1); }
     .fav-btn.is-fav { color: #D97706; }
+
+    .card-edit-btn {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--muted);
+      border: 1px solid rgba(28, 27, 25, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.15s ease, transform 0.15s ease, color 0.15s ease;
+    }
+    html.dark .card-edit-btn { background: rgba(26, 25, 23, 0.88); border-color: rgba(255, 255, 255, 0.12); }
+    .doc-card:hover .card-edit-btn, .card-edit-btn:focus-visible { opacity: 1; }
+    .card-edit-btn:hover { color: var(--accent); transform: scale(1.08); }
+    @media (hover: none) { .card-edit-btn { opacity: 0.92; } }
+
+    .thumb-editor.dragover, .thumb-preview.dragover {
+      border-color: var(--accent) !important;
+      background: var(--accent-soft) !important;
+    }
 
     .card-progress-bar {
       position: absolute;
@@ -1279,6 +1309,7 @@
             <p id="active-sub" class="content-sub">0 documents</p>
           </div>
           <div class="content-actions">
+            <button id="surprise-btn" class="btn btn-secondary hidden" onclick="openRandomUnread()" title="Open a random unread document from this view">Surprise Me</button>
             <button id="sync-github-btn" class="btn btn-secondary hidden" onclick="syncFromGitHub()">↻ Sync GitHub</button>
             <button id="clear-samples-btn" class="btn btn-secondary hidden" onclick="confirmClearSamples()">Clear Sample PDFs</button>
           </div>
@@ -1389,9 +1420,12 @@
         <!-- Tab 1: General Notes & Page Bookmarks -->
         <div id="pane-notes" class="side-content">
           <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px;">
               <label class="field-label" style="margin:0;">General Notes</label>
-              <span id="notes-save-status" style="font-size:11px; color:var(--muted);">Auto-saves</span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span id="notes-save-status" style="font-size:11px; color:var(--muted);">Auto-saves</span>
+                <button type="button" class="btn btn-secondary btn-xs" onclick="exportReaderNotesMarkdown()" title="Download notes and bookmarks as Markdown">Export .md</button>
+              </div>
             </div>
             <textarea id="reader-notes-input" class="textarea" rows="6" placeholder="Write thoughts, summaries, or quotes..." oninput="scheduleNotesAutoSave()"></textarea>
           </div>
@@ -1410,8 +1444,8 @@
         <div id="pane-details" class="side-content hidden">
           <div>
             <label class="field-label">Thumbnail / Representative Image</label>
-            <div class="thumb-editor">
-              <div id="edit-thumb-preview" class="thumb-preview" onclick="document.getElementById('edit-thumb-input').click()" title="Click to choose an image">PDF</div>
+            <div id="edit-thumb-editor" class="thumb-editor" ondragover="handleThumbDragOver(event)" ondragleave="handleThumbDragLeave(event)" ondrop="handleReaderThumbDrop(event)">
+              <div id="edit-thumb-preview" class="thumb-preview" onclick="document.getElementById('edit-thumb-input').click()" title="Click, drop, or paste an image">PDF</div>
               <input id="edit-thumb-input" type="file" accept="image/*" class="hidden" onchange="handleReaderThumbFile(this.files)" />
               <div style="flex:1; min-width:0;">
                 <div id="edit-thumb-status" style="font-size:11.5px; color:var(--muted);">No image set</div>
@@ -1420,6 +1454,7 @@
                   <button type="button" class="btn btn-secondary btn-xs" onclick="useReaderPage1Thumbnail()">Use Page 1</button>
                   <button type="button" id="edit-thumb-remove-btn" class="btn btn-danger btn-xs hidden" onclick="removeReaderThumbnail()">Remove</button>
                 </div>
+                <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">Tip: drag &amp; drop or press Cmd/Ctrl+V to paste an image</div>
               </div>
             </div>
           </div>
@@ -1544,18 +1579,110 @@
           </div>
         </div>
 
+        <!-- Offline PDF Cache (GitHub Mode) -->
+        <div id="gh-cache-row" class="hidden" style="border-top:1px solid var(--border); padding-top:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13px; font-weight:600;">Offline PDF Cache</div>
+            <div id="gh-cache-stats" style="font-size:11px; color:var(--muted);" class="tabular">0 cached PDFs (0.0 MB)</div>
+          </div>
+          <button type="button" class="btn btn-secondary" onclick="clearGitHubCache()">Clear Cache</button>
+        </div>
+
         <!-- Storage Meter & Backup -->
         <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
           <div>
             <div style="font-size:13px; font-weight:600;">Metadata Backup</div>
-            <div style="font-size:11px; color:var(--muted);">Export titles, tags, notes, bookmarks & extracted text</div>
+            <div style="font-size:11px; color:var(--muted);">Export or restore titles, tags, notes, bookmarks &amp; covers</div>
           </div>
-          <button class="btn btn-secondary" onclick="exportMetadataJSON()">Export Library Metadata (JSON)</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" onchange="importMetadataJSON(this.files)" />
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('import-json-input').click()">Import JSON</button>
+            <button type="button" class="btn btn-secondary" onclick="exportMetadataJSON()">Export JSON</button>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
         <span id="settings-storage-summary" style="font-size:12px; color:var(--muted);" class="tabular">0.0 MB / 1,024 MB</span>
         <button class="btn btn-secondary" onclick="closeSettingsModal()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 3B: QUICK-EDIT METADATA & THUMBNAIL
+       ===================================================================== -->
+  <div id="quick-edit-modal" class="modal-backdrop hidden" style="z-index:70;">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size:20px;">Edit Details</h3>
+          <p style="font-size:12px; color:var(--muted);">Update metadata and representative image without opening the PDF</p>
+        </div>
+        <button class="btn-ghost" onclick="closeQuickEdit()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <label class="field-label">Thumbnail / Representative Image</label>
+          <div id="qe-thumb-editor" class="thumb-editor" ondragover="handleThumbDragOver(event)" ondragleave="handleThumbDragLeave(event)" ondrop="handleQuickEditThumbDrop(event)">
+            <div id="qe-thumb-preview" class="thumb-preview" onclick="document.getElementById('qe-thumb-input').click()" title="Click, drop, or paste an image">PDF</div>
+            <input id="qe-thumb-input" type="file" accept="image/*" class="hidden" onchange="handleQuickEditThumbFile(this.files)" />
+            <div style="flex:1; min-width:0;">
+              <div id="qe-thumb-status" style="font-size:11.5px; color:var(--muted);">No image set</div>
+              <div class="thumb-actions">
+                <button type="button" class="btn btn-secondary btn-xs" onclick="document.getElementById('qe-thumb-input').click()">Upload Image</button>
+                <button type="button" id="qe-thumb-remove-btn" class="btn btn-danger btn-xs hidden" onclick="removeQuickEditThumbnail()">Remove</button>
+              </div>
+              <div style="font-size:10.5px; color:var(--muted); margin-top:4px;">Tip: drag &amp; drop or press Cmd/Ctrl+V to paste an image</div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Title</label>
+          <input id="qe-title" class="input" type="text" />
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="field-label">Author</label>
+            <input id="qe-author" class="input" type="text" placeholder="e.g. Anton Chekhov" />
+          </div>
+          <div>
+            <label class="field-label">Collection</label>
+            <input id="qe-collection" class="input" list="collection-suggestions" placeholder="Short Story" oninput="syncQuickEditCollectionChips()" />
+          </div>
+        </div>
+        <div id="qe-collection-chips" class="col-chips" style="margin-top:-6px;"></div>
+        <div class="grid-2">
+          <div>
+            <label class="field-label">Status</label>
+            <select id="qe-status" class="select">
+              <option value="Unread">Unread</option>
+              <option value="Reading">Reading</option>
+              <option value="Finished">Finished</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Favorite</label>
+            <button id="qe-fav-btn" type="button" class="btn btn-secondary btn-full" onclick="toggleQuickEditFav()">☆ Favorite</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Tags (comma separated)</label>
+          <input id="qe-tags" class="input" type="text" placeholder="russian-lit, classic, essay" />
+        </div>
+        <div>
+          <label class="field-label">Source URL (optional)</label>
+          <input id="qe-source" class="input" type="url" placeholder="https://..." />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-danger" onclick="confirmDeleteQuickEdit()">Delete</button>
+          <button type="button" class="btn btn-secondary" onclick="openQuickEditInReader()">Open PDF</button>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary" onclick="closeQuickEdit()">Cancel</button>
+          <button type="button" id="qe-save-btn" class="btn btn-primary" onclick="saveQuickEdit()">Save Changes</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1615,8 +1742,15 @@
         theme: localStorage.getItem('stacks_reader_theme') || 'light',
         favorite: false,
         thumbnail: null,
+        customThumbnail: false,
         thumbnailDirty: false,
         saveTimer: null
+      },
+      quickEdit: {
+        doc: null,
+        favorite: false,
+        thumbnail: null,
+        customThumbnail: false
       }
     };
 
@@ -1745,6 +1879,58 @@
           req.onerror = () => reject(req.error);
         });
       },
+      async saveBlob(id, arrayBuffer) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction('blobs', 'readwrite');
+          tx.objectStore('blobs').put({ id, data: arrayBuffer });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      async deleteBlob(id) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction('blobs', 'readwrite');
+          tx.objectStore('blobs').delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      async getCacheStats() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          let count = 0;
+          let bytes = 0;
+          const req = db.transaction('blobs', 'readonly').objectStore('blobs').openCursor();
+          req.onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (!cursor) return resolve({ count, bytes });
+            if (typeof cursor.key === 'string' && cursor.key.startsWith('ghcache:')) {
+              count++;
+              const data = cursor.value?.data;
+              bytes += data?.byteLength || 0;
+            }
+            cursor.continue();
+          };
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async clearCache() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction('blobs', 'readwrite');
+          const req = tx.objectStore('blobs').openCursor();
+          req.onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (!cursor) return;
+            if (typeof cursor.key === 'string' && cursor.key.startsWith('ghcache:')) cursor.delete();
+            cursor.continue();
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      },
       async deleteDoc(id) {
         const db = await this.open();
         return new Promise((resolve, reject) => {
@@ -1767,6 +1953,7 @@
           id: 'sample-chekhov',
           title: 'The Lady with the Dog',
           author: 'Anton Chekhov (Чехов)',
+          pdfAuthor: 'Anton Chekhov',
           collection: 'Short Stories',
           status: 'Reading',
           favorite: true,
@@ -1836,7 +2023,7 @@
       ];
 
       for (const s of samples) {
-        const buffer = createMinimalPDF(s.title, s.author, s.lines);
+        const buffer = createMinimalPDF(s.title, s.pdfAuthor || s.author, s.lines);
         const doc = {
           id: s.id,
           title: s.title,
@@ -2270,6 +2457,7 @@
       document.getElementById('active-heading').textContent = title;
       document.getElementById('active-sub').textContent = `${items.length} ${items.length === 1 ? 'document' : 'documents'}${state.searchQuery ? ` matching "${state.searchQuery}"` : ''}`;
 
+      document.getElementById('surprise-btn').classList.toggle('hidden', items.length === 0);
       document.getElementById('clear-samples-btn').classList.toggle('hidden', !state.docs.some((d) => d.isSample));
 
       if (items.length === 0) {
@@ -2294,14 +2482,16 @@
 
     function renderCard(doc, snippet) {
       const pct = doc.progressPct || 0;
+      const imgCls = doc.customThumbnail ? 'cover-custom' : '';
       const cover = doc.thumbnail
-        ? `<img src="${doc.thumbnail}" alt="" />`
+        ? `<img src="${doc.thumbnail}" class="${imgCls}" alt="" />`
         : `<div class="doc-cover-fallback"><strong style="font-size:11px; letter-spacing:0.1em; color:var(--accent);">PDF</strong><span>${escapeHtml(doc.title)}</span></div>`;
 
       return `
         <article class="doc-card" onclick="openReader('${jsStr(doc.id)}')">
           <div class="doc-cover">
             ${cover}
+            <button class="card-edit-btn" onclick="event.stopPropagation(); openQuickEdit('${jsStr(doc.id)}')" title="Edit details & cover" aria-label="Edit details">✎</button>
             <span class="cover-badge">${escapeHtml(doc.collection || 'Uncategorized')}</span>
             <button class="fav-btn ${doc.favorite ? 'is-fav' : ''}" onclick="event.stopPropagation(); toggleFavorite('${jsStr(doc.id)}')" title="Favorite">${doc.favorite ? '★' : '☆'}</button>
             ${pct > 0 ? `<div class="card-progress-bar"><div class="card-progress-fill" style="width:${pct}%"></div></div>` : ''}
@@ -2339,7 +2529,7 @@
                 <tr onclick="openReader('${jsStr(doc.id)}')">
                   <td>
                     <div style="display:flex; align-items:center; gap:10px; min-width:200px;">
-                      <div class="list-thumb">${doc.thumbnail ? `<img src="${doc.thumbnail}" alt="" />` : 'PDF'}</div>
+                      <div class="list-thumb">${doc.thumbnail ? `<img src="${doc.thumbnail}" class="${doc.customThumbnail ? 'cover-custom' : ''}" alt="" />` : 'PDF'}</div>
                       <div style="min-width:0;">
                         <div style="font-family:var(--font-serif); font-weight:600; font-size:15px;" class="truncate">${escapeHtml(doc.title)}</div>
                         ${snippet ? `<div class="search-snippet" style="margin-top:4px;">${snippet}</div>` : ''}
@@ -2351,8 +2541,9 @@
                   <td><span class="status-badge ${statusClass(doc.status)}">${escapeHtml(doc.status || 'Unread')}</span></td>
                   <td class="tabular" style="color:var(--muted); font-size:12px;">${doc.progressPct || 0}% (${doc.lastPage || 1}/${doc.pageCount || 1})</td>
                   <td class="tabular" style="color:var(--muted); font-size:12px;">${formatBytes(doc.size)}</td>
-                  <td>
-                    <button style="font-size:16px; color:${doc.favorite ? '#D97706' : 'var(--muted)'};" onclick="event.stopPropagation(); toggleFavorite('${jsStr(doc.id)}')">${doc.favorite ? '★' : '☆'}</button>
+                  <td style="white-space:nowrap;">
+                    <button class="btn-ghost" style="font-size:13px; padding:4px 6px;" onclick="event.stopPropagation(); openQuickEdit('${jsStr(doc.id)}')" title="Edit details & cover" aria-label="Edit details">✎</button>
+                    <button style="font-size:16px; color:${doc.favorite ? '#D97706' : 'var(--muted)'}; padding:2px 4px;" onclick="event.stopPropagation(); toggleFavorite('${jsStr(doc.id)}')" title="Favorite">${doc.favorite ? '★' : '☆'}</button>
                   </td>
                 </tr>`).join('')}
             </tbody>
@@ -2405,6 +2596,15 @@
       else await LocalDB.saveDoc(doc);
     }
 
+    function openRandomUnread() {
+      const items = getFilteredDocs();
+      if (!items.length) return;
+      const unread = items.filter((i) => (i.doc.status || 'Unread') === 'Unread');
+      const pool = unread.length ? unread : items;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (pick) openReader(pick.doc.id);
+    }
+
     async function toggleFavorite(id) {
       const doc = state.docs.find((d) => d.id === id);
       if (!doc) return;
@@ -2445,8 +2645,11 @@
       dragCounter = 0;
       document.getElementById('global-drop-overlay').classList.add('hidden');
       if (e.dataTransfer?.files?.length) {
+        const files = Array.from(e.dataTransfer.files);
+        const hasPdf = files.some((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+        if (!hasPdf) return;
         if (document.getElementById('upload-modal').classList.contains('hidden')) openUploadModal();
-        handleFilesSelected(e.dataTransfer.files);
+        handleFilesSelected(files);
       }
     });
 
@@ -2482,7 +2685,7 @@
         <div class="staged-item">
           <div style="display:flex; gap:12px; align-items:flex-start;">
             <div class="staged-thumb-col">
-              <div class="thumb-preview" style="width:50px; height:66px;" onclick="document.getElementById('staged-thumb-${idx}').click()" title="Click to set representative image">${item.thumbnail ? `<img src="${item.thumbnail}" alt="" />` : 'PDF'}</div>
+              <div class="thumb-preview" style="width:50px; height:66px;" onclick="document.getElementById('staged-thumb-${idx}').click()" ondragover="handleThumbDragOver(event)" ondragleave="handleThumbDragLeave(event)" ondrop="handleStagedThumbDrop(${idx}, event)" title="Click or drop an image">${item.thumbnail ? `<img src="${item.thumbnail}" class="${item.customThumbnail ? 'cover-custom' : ''}" alt="" />` : 'PDF'}</div>
               <input id="staged-thumb-${idx}" type="file" accept="image/*" class="hidden" onchange="handleStagedThumbFile(${idx}, this.files)" />
               <button type="button" class="staged-thumb-btn" onclick="document.getElementById('staged-thumb-${idx}').click()">${item.thumbnail ? 'Change' : '+ Image'}</button>
               ${item.customThumbnail ? `<button type="button" class="staged-thumb-btn muted" onclick="resetStagedThumb(${idx})">Reset</button>` : ''}
@@ -2533,11 +2736,13 @@
             size: item.size,
             path: `pdfs/${id}.pdf`,
             thumbnail: item.thumbnail,
+            customThumbnail: !!item.customThumbnail,
             extractedText: item.extractedText
           };
 
           if (state.mode === 'github') {
             await GitHubAPI.uploadPdf(doc.path, item.arrayBuffer, `Add PDF: ${doc.title}`);
+            await LocalDB.saveBlob('ghcache:' + doc.id, item.arrayBuffer).catch(() => {});
             state.docs.unshift(doc);
           } else {
             await LocalDB.saveDoc(doc, item.arrayBuffer);
@@ -2568,6 +2773,7 @@
       state.reader.fitWidth = true;
       state.reader.favorite = !!doc.favorite;
       state.reader.thumbnail = doc.thumbnail || null;
+      state.reader.customThumbnail = !!doc.customThumbnail;
       state.reader.thumbnailDirty = false;
 
       document.getElementById('reader-title').textContent = doc.title;
@@ -2594,9 +2800,17 @@
       loader.innerHTML = '<div class="spinner"></div><span style="font-size:13px;">Loading PDF...</span>';
 
       try {
-        const buffer = state.mode === 'github'
-          ? await GitHubAPI.fetchPdfBuffer(doc.path)
-          : await LocalDB.getBlob(doc.id);
+        let buffer = null;
+        if (state.mode === 'github') {
+          const cacheKey = 'ghcache:' + doc.id;
+          buffer = await LocalDB.getBlob(cacheKey).catch(() => null);
+          if (!buffer) {
+            buffer = await GitHubAPI.fetchPdfBuffer(doc.path);
+            await LocalDB.saveBlob(cacheKey, buffer).catch(() => {});
+          }
+        } else {
+          buffer = await LocalDB.getBlob(doc.id);
+        }
         if (!buffer) throw new Error('PDF file not found in storage.');
 
         if (state.reader.blobUrl) URL.revokeObjectURL(state.reader.blobUrl);
@@ -2766,12 +2980,51 @@
       catch (err) { showToast('Save failed: ' + err.message, 'error'); }
     }
 
+    function handleThumbDragOver(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.classList.add('dragover');
+    }
+
+    function handleThumbDragLeave(e) {
+      e.stopPropagation();
+      e.currentTarget.classList.remove('dragover');
+    }
+
+    async function handleStagedThumbDrop(idx, e) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.classList.remove('dragover');
+      dragCounter = 0;
+      document.getElementById('global-drop-overlay').classList.add('hidden');
+      await handleStagedThumbFile(idx, e.dataTransfer?.files);
+    }
+
+    async function handleReaderThumbDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.classList.remove('dragover');
+      dragCounter = 0;
+      document.getElementById('global-drop-overlay').classList.add('hidden');
+      await handleReaderThumbFile(e.dataTransfer?.files);
+    }
+
+    async function handleQuickEditThumbDrop(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.classList.remove('dragover');
+      dragCounter = 0;
+      document.getElementById('global-drop-overlay').classList.add('hidden');
+      await handleQuickEditThumbFile(e.dataTransfer?.files);
+    }
+
     function updateReaderThumbUI() {
       const preview = document.getElementById('edit-thumb-preview');
       const status = document.getElementById('edit-thumb-status');
       const removeBtn = document.getElementById('edit-thumb-remove-btn');
       if (state.reader.thumbnail) {
-        preview.innerHTML = `<img src="${state.reader.thumbnail}" alt="" />`;
+        const cls = state.reader.customThumbnail ? 'cover-custom' : '';
+        preview.innerHTML = `<img src="${state.reader.thumbnail}" class="${cls}" alt="" />`;
         removeBtn.classList.remove('hidden');
         status.textContent = state.reader.thumbnailDirty ? 'Updated — click Save Details' : 'Image set';
       } else {
@@ -2787,6 +3040,7 @@
       if (!file) return;
       try {
         state.reader.thumbnail = await processCoverImageFile(file);
+        state.reader.customThumbnail = true;
         state.reader.thumbnailDirty = true;
         updateReaderThumbUI();
         showToast('Cover image ready — click Save Details', 'info');
@@ -2804,6 +3058,7 @@
       }
       try {
         state.reader.thumbnail = await renderPdfPage1Thumbnail(state.reader.pdfDoc);
+        state.reader.customThumbnail = false;
         state.reader.thumbnailDirty = true;
         updateReaderThumbUI();
         showToast('Page 1 captured — click Save Details', 'info');
@@ -2814,8 +3069,178 @@
 
     function removeReaderThumbnail() {
       state.reader.thumbnail = null;
+      state.reader.customThumbnail = false;
       state.reader.thumbnailDirty = true;
       updateReaderThumbUI();
+    }
+
+    function exportReaderNotesMarkdown() {
+      const doc = state.reader.doc;
+      if (!doc) return;
+      const lines = [
+        `# ${doc.title || 'Untitled'}`,
+        '',
+        `- **Author:** ${doc.author || 'Unknown'}`,
+        `- **Collection:** ${doc.collection || 'Uncategorized'}`,
+        `- **Status:** ${doc.status || 'Unread'}`,
+        `- **Progress:** ${doc.progressPct || 0}% (page ${doc.lastPage || 1} of ${doc.pageCount || 1})`
+      ];
+      if (doc.tags && doc.tags.length) lines.push(`- **Tags:** ${doc.tags.map((t) => `#${t}`).join(' ')}`);
+      if (doc.sourceUrl) lines.push(`- **Source:** ${doc.sourceUrl}`);
+      const notes = (document.getElementById('reader-notes-input').value || '').trim();
+      if (notes) {
+        lines.push('', '## Notes', '', notes);
+      }
+      const bms = (doc.bookmarks || []).slice().sort((a, b) => a.page - b.page);
+      if (bms.length) {
+        lines.push('', '## Page Bookmarks', '');
+        bms.forEach((bm) => lines.push(`- **Page ${bm.page}:** ${bm.text}`));
+      }
+      lines.push('');
+      const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (doc.title || 'notes').replace(/[^a-zA-Z0-9._-]+/g, '_') + '-notes.md';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Notes exported as Markdown', 'success');
+    }
+
+    // Quick-Edit Modal (Edit metadata & thumbnail without opening the PDF)
+    function openQuickEdit(id) {
+      const doc = state.docs.find((d) => d.id === id);
+      if (!doc) return;
+      state.quickEdit.doc = doc;
+      state.quickEdit.favorite = !!doc.favorite;
+      state.quickEdit.thumbnail = doc.thumbnail || null;
+      state.quickEdit.customThumbnail = !!doc.customThumbnail;
+      document.getElementById('qe-title').value = doc.title || '';
+      document.getElementById('qe-author').value = doc.author || '';
+      document.getElementById('qe-collection').value = doc.collection || '';
+      document.getElementById('qe-status').value = doc.status || 'Unread';
+      document.getElementById('qe-tags').value = (doc.tags || []).join(', ');
+      document.getElementById('qe-source').value = doc.sourceUrl || '';
+      document.getElementById('qe-thumb-input').value = '';
+      updateQuickEditFavBtn();
+      updateQuickEditThumbUI();
+      syncQuickEditCollectionChips();
+      document.getElementById('quick-edit-modal').classList.remove('hidden');
+    }
+
+    function closeQuickEdit() {
+      document.getElementById('quick-edit-modal').classList.add('hidden');
+      state.quickEdit.doc = null;
+    }
+
+    function updateQuickEditThumbUI() {
+      const preview = document.getElementById('qe-thumb-preview');
+      const status = document.getElementById('qe-thumb-status');
+      const removeBtn = document.getElementById('qe-thumb-remove-btn');
+      if (state.quickEdit.thumbnail) {
+        const cls = state.quickEdit.customThumbnail ? 'cover-custom' : '';
+        preview.innerHTML = `<img src="${state.quickEdit.thumbnail}" class="${cls}" alt="" />`;
+        removeBtn.classList.remove('hidden');
+        status.textContent = state.quickEdit.customThumbnail ? 'Custom image set' : 'Page 1 thumbnail';
+      } else {
+        preview.textContent = 'PDF';
+        removeBtn.classList.add('hidden');
+        status.textContent = 'No image set (auto fallback)';
+      }
+    }
+
+    async function handleQuickEditThumbFile(files) {
+      const file = files && files[0];
+      if (!file) return;
+      try {
+        state.quickEdit.thumbnail = await processCoverImageFile(file);
+        state.quickEdit.customThumbnail = true;
+        updateQuickEditThumbUI();
+        showToast('Cover image updated', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        document.getElementById('qe-thumb-input').value = '';
+      }
+    }
+
+    function removeQuickEditThumbnail() {
+      state.quickEdit.thumbnail = null;
+      state.quickEdit.customThumbnail = false;
+      updateQuickEditThumbUI();
+    }
+
+    function syncQuickEditCollectionChips() {
+      const current = document.getElementById('qe-collection').value.trim();
+      document.getElementById('qe-collection-chips').innerHTML = COLLECTION_PRESETS.map((c) => `
+        <button type="button" class="col-chip ${current === c ? 'active' : ''}" onclick="setQuickEditCollection('${jsStr(c)}')">${escapeHtml(c)}</button>`).join('');
+    }
+
+    function setQuickEditCollection(col) {
+      document.getElementById('qe-collection').value = col;
+      syncQuickEditCollectionChips();
+    }
+
+    function toggleQuickEditFav() { state.quickEdit.favorite = !state.quickEdit.favorite; updateQuickEditFavBtn(); }
+    function updateQuickEditFavBtn() {
+      const btn = document.getElementById('qe-fav-btn');
+      btn.textContent = state.quickEdit.favorite ? '★ Favorited' : '☆ Favorite';
+      btn.style.color = state.quickEdit.favorite ? '#D97706' : '';
+    }
+
+    async function saveQuickEdit() {
+      const doc = state.quickEdit.doc;
+      if (!doc) return;
+      const btn = document.getElementById('qe-save-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      doc.title = document.getElementById('qe-title').value.trim() || doc.title;
+      doc.author = document.getElementById('qe-author').value.trim();
+      doc.collection = document.getElementById('qe-collection').value.trim() || 'Uncategorized';
+      doc.status = document.getElementById('qe-status').value;
+      doc.favorite = state.quickEdit.favorite;
+      doc.thumbnail = state.quickEdit.thumbnail;
+      doc.customThumbnail = !!state.quickEdit.customThumbnail;
+      doc.tags = document.getElementById('qe-tags').value.split(',').map((t) => t.trim()).filter(Boolean);
+      doc.sourceUrl = document.getElementById('qe-source').value.trim();
+      try {
+        await persistDocMeta(doc, `Update details: ${doc.title}`);
+        closeQuickEdit();
+        renderAll();
+        showToast('Changes saved', 'success');
+      } catch (err) {
+        showToast('Save failed: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
+      }
+    }
+
+    function openQuickEditInReader() {
+      const doc = state.quickEdit.doc;
+      if (!doc) return;
+      closeQuickEdit();
+      openReader(doc.id);
+    }
+
+    function confirmDeleteQuickEdit() {
+      const doc = state.quickEdit.doc;
+      if (!doc) return;
+      openConfirm('Delete PDF?', `Permanently remove "${doc.title}" from your archive?`, async () => {
+        try {
+          state.docs = state.docs.filter((d) => d.id !== doc.id);
+          if (state.mode === 'github') {
+            await GitHubAPI.deletePdf(doc.path, `Delete PDF: ${doc.title}`);
+            await GitHubAPI.saveIndex(state.docs, `Remove from index: ${doc.title}`);
+            await LocalDB.deleteBlob('ghcache:' + doc.id).catch(() => {});
+          } else {
+            await LocalDB.deleteDoc(doc.id);
+          }
+          closeQuickEdit();
+          renderAll();
+          showToast('Document deleted', 'success');
+        } catch (err) { showToast('Delete failed: ' + err.message, 'error'); }
+      });
     }
 
     function syncReaderCollectionChips() {
@@ -2846,6 +3271,7 @@
       doc.status = document.getElementById('edit-status').value;
       doc.favorite = state.reader.favorite;
       doc.thumbnail = state.reader.thumbnail;
+      doc.customThumbnail = !!state.reader.customThumbnail;
       doc.tags = document.getElementById('edit-tags').value.split(',').map((t) => t.trim()).filter(Boolean);
       doc.sourceUrl = document.getElementById('edit-source').value.trim();
       document.getElementById('reader-title').textContent = doc.title;
@@ -2875,6 +3301,7 @@
           if (state.mode === 'github') {
             await GitHubAPI.deletePdf(doc.path, `Delete PDF: ${doc.title}`);
             await GitHubAPI.saveIndex(state.docs, `Remove from index: ${doc.title}`);
+            await LocalDB.deleteBlob('ghcache:' + doc.id).catch(() => {});
           } else {
             await LocalDB.deleteDoc(doc.id);
           }
@@ -2897,12 +3324,33 @@
     // =========================================================================
     // 11. SETTINGS, GITHUB CONNECTION & MIGRATION
     // =========================================================================
+    async function refreshCacheStatsUI() {
+      const row = document.getElementById('gh-cache-row');
+      row.classList.toggle('hidden', state.mode !== 'github');
+      if (state.mode !== 'github') return;
+      try {
+        const { count, bytes } = await LocalDB.getCacheStats();
+        document.getElementById('gh-cache-stats').textContent = `${count} cached ${count === 1 ? 'PDF' : 'PDFs'} (${formatBytes(bytes)})`;
+      } catch (_) {}
+    }
+
+    async function clearGitHubCache() {
+      try {
+        await LocalDB.clearCache();
+        await refreshCacheStatsUI();
+        showToast('Offline PDF cache cleared', 'success');
+      } catch (err) {
+        showToast('Failed to clear cache: ' + err.message, 'error');
+      }
+    }
+
     function openSettingsModal() {
       document.getElementById('gh-owner').value = state.gh.owner || '';
       document.getElementById('gh-repo').value = state.gh.repo || '';
       document.getElementById('gh-branch').value = state.gh.branch || 'main';
       document.getElementById('gh-token').value = state.gh.token || '';
       selectSettingsMode(state.mode, false);
+      refreshCacheStatsUI();
       document.getElementById('settings-modal').classList.remove('hidden');
     }
     function closeSettingsModal() { document.getElementById('settings-modal').classList.add('hidden'); }
@@ -3012,6 +3460,55 @@
       showToast('Metadata JSON exported', 'success');
     }
 
+    async function importMetadataJSON(files) {
+      const file = files && files[0];
+      const input = document.getElementById('import-json-input');
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!Array.isArray(parsed)) throw new Error('Expected a JSON array of document objects.');
+        const valid = parsed.filter((d) => d && typeof d === 'object' && typeof d.id === 'string' && d.id.trim());
+        if (!valid.length) throw new Error('No valid document records found in JSON.');
+
+        const existingMap = new Map(state.docs.map((d) => [d.id, d]));
+        let added = 0;
+        let updated = 0;
+        valid.forEach((d) => {
+          if (existingMap.has(d.id)) updated++;
+          else added++;
+        });
+
+        openConfirm(
+          'Import Library Metadata?',
+          `Merge ${valid.length} record(s) from "${file.name}" (${updated} update, ${added} add)? Existing PDF files won't be deleted.`,
+          async () => {
+            try {
+              const merged = new Map(state.docs.map((d) => [d.id, d]));
+              valid.forEach((d) => {
+                const prev = merged.get(d.id);
+                merged.set(d.id, prev ? { ...prev, ...d } : d);
+              });
+              state.docs = Array.from(merged.values());
+              if (state.mode === 'github') {
+                await GitHubAPI.saveIndex(state.docs, `Import metadata (${valid.length} records)`);
+              } else {
+                for (const d of valid) await LocalDB.saveDoc(merged.get(d.id));
+              }
+              renderAll();
+              showToast(`Imported ${valid.length} record(s) (${updated} updated, ${added} added)`, 'success');
+            } catch (err) {
+              showToast('Import failed: ' + err.message, 'error');
+            }
+          }
+        );
+      } catch (err) {
+        showToast('Invalid JSON backup: ' + err.message, 'error');
+      } finally {
+        input.value = '';
+      }
+    }
+
     // =========================================================================
     // 12. THEME, SIDEBAR, CONFIRM, TOASTS & KEYBOARD SHORTCUTS
     // =========================================================================
@@ -3048,13 +3545,32 @@
       setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.2s'; setTimeout(() => t.remove(), 220); }, 3200);
     }
 
+    document.addEventListener('paste', async (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const imgItem = Array.from(items).find((it) => it.type && it.type.startsWith('image/'));
+      if (!imgItem) return;
+
+      const qeOpen = !document.getElementById('quick-edit-modal').classList.contains('hidden');
+      const readerDetailsOpen = !document.getElementById('reader-overlay').classList.contains('hidden')
+        && !document.getElementById('pane-details').classList.contains('hidden');
+      if (!qeOpen && !readerDetailsOpen) return;
+
+      const file = imgItem.getAsFile();
+      if (!file) return;
+      e.preventDefault();
+      if (qeOpen) await handleQuickEditThumbFile([file]);
+      else if (readerDetailsOpen) await handleReaderThumbFile([file]);
+    });
+
     document.addEventListener('keydown', (e) => {
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
-      if (e.key === '/' && !typing && document.getElementById('reader-overlay').classList.contains('hidden')) {
+      if (e.key === '/' && !typing && document.getElementById('reader-overlay').classList.contains('hidden') && document.getElementById('quick-edit-modal').classList.contains('hidden')) {
         e.preventDefault();
         document.getElementById('search-input').focus();
       } else if (e.key === 'Escape') {
         if (!document.getElementById('confirm-modal').classList.contains('hidden')) closeConfirm();
+        else if (!document.getElementById('quick-edit-modal').classList.contains('hidden')) closeQuickEdit();
         else if (!document.getElementById('upload-modal').classList.contains('hidden')) closeUploadModal();
         else if (!document.getElementById('settings-modal').classList.contains('hidden')) closeSettingsModal();
         else if (!document.getElementById('reader-overlay').classList.contains('hidden')) closeReader();
